@@ -196,7 +196,7 @@ To write your own, pass any non-empty string. It replaces the whole default inst
 **Limits.**
 
 - Reasoning replies are longer. If your client caps output tokens, set the limit high enough for the working plus the JSON. A reply cut off before the JSON is a parse failure and spends a retry.
-- It is slower: about 1.8 times the plain call's latency on Qwen 7B in the benchmark.
+- It is slower: about 1.2 to 1.4 times the plain call's latency on Qwen 7B in two benchmark runs on an Apple M3.
 - It did not help trivia or multiple-choice questions in these runs.
 - The 92.5% figure above was measured with an equivalent wording before `suffix=` existed. Re-run the benchmark with `REASONING_SUFFIX` to check it on your model.
 - On v0.5.9 or earlier there is no `suffix=`. Upgrade, or wrap your `call_fn` and replace BOOTH's closing sentence, which breaks if that wording changes.
