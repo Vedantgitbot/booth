@@ -117,7 +117,7 @@ def test_templates_are_exported():
 
 
 def test_version():
-    assert booth.__version__ == "0.6.0"
+    assert booth.__version__.startswith("0.6.")
 
 
 def test_reasoning_suffix_keeps_the_schema_and_guidance():

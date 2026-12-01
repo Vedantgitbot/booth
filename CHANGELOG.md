@@ -7,7 +7,13 @@ Contributors are credited in the release their work shipped in.
 
 ## [Unreleased]
 
-- `BoothResult.method` now uses the last parsed attempt's validation result. An unparseable retry previously defaulted to passed validation, misreporting a validator rejection as insufficient confidence. `tests/test_method_validation_retry.py` covers repeated-JSON and unparseable retries in both `check()` and `acheck()`.
+## [v0.6.1] — 2026-12-01 — fixes, tests and examples
+
+- `BoothResult.method` now follows the last parsed attempt's validation result. After a validator rejection and an unparseable retry it reports `"validation"`, not `"confidence"`. (#50, @AlvaroBalbin)
+- Tests for four gaps found with qikly's `--score`: case-insensitive `ambiguous` strings, the `max_retries` type check, a parsed object missing `answer` or `confidence`, and the JSON nesting depth counter. (@gal-a, qikly)
+- Examples: Qwen3 8B results; `run_example.py` records interpretations, truncated replies and an optional `--think`. (#48, @Rishu026)
+- Docs: benchmark figures in README and TROUBLESHOOTING updated to match the Qwen runs.
+
 
 ## [v0.6.0] — 2026-11-23 — control the prompt suffix
 
@@ -154,7 +160,8 @@ On GSM8K, Qwen 7B scored 97.5% plain but 35.0% under the JSON-only prompt, and r
 
 - Initial release: `check()` with self-reported confidence and a reconsideration retry.
 
-[Unreleased]: https://github.com/Vedantgitbot/booth/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/Vedantgitbot/booth/compare/v0.6.1...HEAD
+[v0.6.1]: https://github.com/Vedantgitbot/booth/releases/tag/v0.6.1
 [v0.6.0]: https://github.com/Vedantgitbot/booth/releases/tag/v0.6.0
 [v0.5.9]: https://github.com/Vedantgitbot/booth/releases/tag/v0.5.9
 [v0.5.8]: https://github.com/Vedantgitbot/booth/releases/tag/v0.5.8
