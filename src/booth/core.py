@@ -182,7 +182,8 @@ class BoothResult:
             return "evidence"
         if self.all_parse_failed:
             return "parse_failure"
-        if not self.attempts[-1].passed_validation:
+        last_ok = next(a for a in reversed(self.attempts) if a.parse_ok)
+        if not last_ok.passed_validation:
             return "validation"
         return "confidence"
 
