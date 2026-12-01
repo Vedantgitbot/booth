@@ -7,6 +7,8 @@ Contributors are credited in the release their work shipped in.
 
 ## [Unreleased]
 
+- `BoothResult.method` now uses the last parsed attempt's validation result. An unparseable retry previously defaulted to passed validation, misreporting a validator rejection as insufficient confidence. `tests/test_method_validation_retry.py` covers repeated-JSON and unparseable retries in both `check()` and `acheck()`.
+
 ## [v0.6.0] — 2026-11-23 — control the prompt suffix
 
 You can now replace the output instructions BOOTH appends to your prompt. The default prompt and default behaviour are unchanged, byte for byte.
