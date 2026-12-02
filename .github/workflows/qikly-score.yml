@@ -1,0 +1,118 @@
+# Scores the tests on each pull request with qikly (https://github.com/gal-a/qikly).
+#
+# On each pull request to main that changes Python, it plants small faults on the
+# changed lines only, runs your tests against each, and comments with the changes
+# they did not notice.
+# No model is called and no API key is needed.
+#
+# It is advice: planted changes that no test notices leave the check green. The
+# check turns red only when qikly cannot score, such as when the tests fail. To
+# make unnoticed changes turn it red too, see the note on the "Score the changed
+# lines" step.
+#
+# A pull request from a fork gets no comment, because GitHub gives its run a
+# read-only token. The same text is in the run's summary.
+#
+# What it needs: no secrets, no API key. Permissions: contents: read, and
+# pull-requests: write, used only to post or update one comment. On a pull request
+# from a fork GitHub makes the token read-only. It does not change any file.
+
+name: qikly score
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "**.py"
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: qikly-score-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  score:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CODE: src/booth   # the module or folder to plant faults in
+      TESTS: tests     # the tests that should notice them
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0              # needed to find where the branch started
+          persist-credentials: false  # the tests run the pull request's code
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Install what your tests need, but not your own package: not
+      # "pip install ." or "pip install -e .". The tests would then import that
+      # copy instead of the one qikly changes, and qikly refuses to score.
+      - name: Install
+        run: |
+          python -m pip install pytest "qikly==0.6.8"
+          if [ -f requirements.txt ]; then python -m pip install -r requirements.txt; fi
+
+      # To fail the check when planted changes go unnoticed, add  --max-missed 0
+      # (or a higher number).
+      # Some planted faults cannot be caught by any test, so watch it for a few
+      # weeks first. A failed check blocks a merge only if your branch rules
+      # require it; if they do, also delete the "paths" filter above, or a pull
+      # request with no Python change waits for this check forever.
+      - name: Score the changed lines
+        env:
+          BASE: ${{ github.base_ref }}
+          QIKLY_NO_VERSION_CHECK: "1"
+        run: |
+          qikly --score "$CODE" --with-tests "$TESTS" --changed-since "origin/$BASE" --json > qikly-score.json
+
+      # One comment, updated on each push.
+      - name: Comment on the pull request
+        if: ${{ !cancelled() }}
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            let score;
+            try {
+              score = JSON.parse(fs.readFileSync('qikly-score.json', 'utf8'));
+            } catch (error) {
+              // Said on the pull request too, so an older result does not stand.
+              score = { status: 'not_scored', comment: '<!-- qikly-score -->\n'
+                + '### qikly: could not run on the latest push\n\nSee the log of the run.' };
+            }
+            await core.summary.addRaw(score.comment).write();
+
+            const { owner, repo } = context.repo;
+            const pull = context.payload.pull_request;
+            if (pull.head.repo?.full_name !== `${owner}/${repo}`) return;
+            try {
+              const comments = await github.paginate(github.rest.issues.listComments,
+                { owner, repo, issue_number: pull.number, per_page: 100 });
+              const mine = comments.find(c => c.user?.type === 'Bot'
+                && c.body?.startsWith('<!-- qikly-score -->'));
+              if (mine) {
+                await github.rest.issues.updateComment(
+                  { owner, repo, comment_id: mine.id, body: score.comment });
+              } else if (score.status !== 'nothing_changed') {
+                await github.rest.issues.createComment(
+                  { owner, repo, issue_number: pull.number, body: score.comment });
+              }
+            } catch (error) {
+              core.warning(`Could not comment: ${error.message}. The text is in the run summary.`);
+            }
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qikly-score
+          if-no-files-found: ignore
+          path: |
+            qikly-suite-score/
+            qikly-score.json
