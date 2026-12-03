@@ -559,8 +559,8 @@ def _validate_args(threshold: float, max_retries: int) -> None:
         raise ValueError(f"threshold must be between 0.0 and 1.0, got {threshold}")
     if not isinstance(max_retries, int):
         raise TypeError(f"max_retries must be an int, got {type(max_retries).__name__}")
-    if max_retries < 0:
-        raise ValueError(f"max_retries must be >= 0, got {max_retries}")
+    if max_retries <= -1:
+        raise ValueError(f"max_retries must be at least 0, got {max_retries}")
 
 
 def _validate_call_args(prompt, call_fn) -> None:
