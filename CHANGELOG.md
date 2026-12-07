@@ -7,6 +7,9 @@ Contributors are credited in the release their work shipped in.
 
 ## [Unreleased]
 
+### CI
+- Advisory [qikly](https://github.com/gal-a/qikly) mutation check on pull requests that change Python (#51, #53). Thanks @gal-a.
+
 ## [v0.6.1] — 2026-12-01 — fixes, tests and examples
 
 - `BoothResult.method` now follows the last parsed attempt's validation result. After a validator rejection and an unparseable retry it reports `"validation"`, not `"confidence"`. (#50, @AlvaroBalbin)
