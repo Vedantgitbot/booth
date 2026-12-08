@@ -1,11 +1,14 @@
 # Check a message before forwarding it
 
+This is a plain-Python simulation of a checked agent handoff, not a real MCP integration.
+It is not a security gate.
+
 From the repository root, with the checkout installed:
 
 ```bash
 python -m pip install -e '.[dev]'
-python examples/agent_forwarding/run_example.py
-pytest -q tests/test_agent_forwarding_example.py
+python examples/KristofersJurevics_MCP_test/run_example.py
+pytest -q examples/KristofersJurevics_MCP_test/test_forwarding.py
 ```
 
 The example makes no network or model calls and adds no dependencies. The

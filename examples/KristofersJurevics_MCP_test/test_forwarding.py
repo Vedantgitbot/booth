@@ -8,7 +8,7 @@ import pytest
 
 
 def load_example():
-    path = Path(__file__).resolve().parents[1] / "examples/agent_forwarding/run_example.py"
+    path = Path(__file__).with_name("run_example.py")
     spec = importlib.util.spec_from_file_location("agent_forwarding_example", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
