@@ -109,3 +109,5 @@ misunderstanding of how BOOTH is meant to be used, check
 lot of "why doesn't this do X" questions are already answered there,
 usually with the reasoning included. If it's still unclear, open an
 issue.
+
+Pull requests that change Python run an advisory [qikly](https://github.com/gal-a/qikly) check, a workflow contributed by @gal-a. It plants small faults on the lines you changed and comments with any that no test noticed. It is advice, not a gate: a comment means "consider a test for this", not "this is wrong".

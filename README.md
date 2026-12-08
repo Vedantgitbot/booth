@@ -116,7 +116,7 @@ Every example in the repo records a real run. The headline results so far:
 | Numeric validation (arithmetic answers) | Caught a wrong currency amount (2.225 USD) that the model stated at confidence 1.0 and that plain `check()` accepted. | [Numeric comparison](https://github.com/Vedantgitbot/booth/tree/main/examples/camerontjs-dot_numeric_comparison) |
 | Comparator choice | An NLI comparator matched the authored expectations in 9/10 cases, a keyword matcher in 4/10. | [Comparator comparison](https://github.com/Vedantgitbot/booth/tree/main/examples/camerontjs-dot_compare_fn) |
 | Room to reason (Qwen 7B, GSM8K) | 95–97.5% plain (two runs), 35.0% under the JSON-only prompt, 92.5% with room to reason. `suffix=REASONING_SUFFIX` gives that room in one argument. | [Latency and accuracy](https://github.com/Vedantgitbot/booth/tree/main/examples/Vedantgitbot_latency_accuracy) |
-| BOOTH's own test suite | 527 tests. In a [qikly](https://github.com/gal-a/qikly) mutation run on v0.5.9, 23 of 25 sampled planted faults were caught. | [Tests](https://github.com/Vedantgitbot/booth/tree/main/tests) |
+| BOOTH's own test suite | 545 tests. [qikly](https://github.com/gal-a/qikly) (by @gal-a) found four untested behaviours in `core.py` on its first run; each now has a test. A full run with qikly 0.6.9 plants all 165 possible faults in `core.py` and catches 160; on the lines changed since v0.5.9 it catches 22 of 22. | [Tests](https://github.com/Vedantgitbot/booth/tree/main/tests) |
 
 These are small, documented runs, not accuracy guarantees. Each example's `RESULTS.md` has the setup and the full numbers.
 
