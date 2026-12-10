@@ -1,0 +1,11 @@
+
+
+After answering, output your response as a single JSON object on its own line, with exactly these keys, IN THIS ORDER:
+{"ambiguous": true/false, "interpretations": ["<reading 1>", "<reading 2>", ...], "chosen_interpretation": "<which reading you answered under, or null if not ambiguous>", "answer": "<parent label>", "confidence": <float 0.0-1.0>, "atoms": [<one record per declared atom>]}
+
+Set "ambiguous" to true if the question has more than one reasonable, meaningfully different answer depending on interpretation (different named entities sharing a name, different metrics like assets vs. market cap, different time periods, etc.). List those readings in "interpretations" (empty list if not ambiguous). If ambiguous, still answer under your best-guess interpretation, and name it in "chosen_interpretation".
+
+"confidence" is your own honest estimate of the probability that "answer" is factually correct, given the interpretation you chose. Do not pad the confidence toward 1.0 out of politeness — under-confidence and over-confidence are both penalized. Output ONLY the JSON object, nothing else.
+In atoms give one record for A and one for B, using these keys:
+id, label, subject, value, unit, period, direction, quotes.
+For label use supported, contradicted, or not_checkable. Describe the claim's quantities in the five middle fields using short strings or null when inapplicable. In quotes give an array of exact substrings of the supplied evidence bearing on that clause; use [] if the evidence is silent. Keep the original subject, unit, scope and direction. The answer field still contains the single parent label.

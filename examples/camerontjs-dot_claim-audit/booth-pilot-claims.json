@@ -1,0 +1,110 @@
+[
+  {
+    "id": "K08",
+    "source": "water",
+    "claim": "Freshwater withdrawals in 2015 were 281 Bgal/d, and saline-water withdrawals in 2015 were 41.0 Bgal/d.",
+    "atoms": [
+      "Freshwater withdrawals in 2015 were 281 Bgal/d.",
+      "Saline-water withdrawals in 2015 were 41.0 Bgal/d."
+    ]
+  },
+  {
+    "id": "K02",
+    "source": "park",
+    "claim": "Yellowstone recorded 4,744,353 visits in 2024, and 2024 was the second-highest visitation year among the years listed.",
+    "atoms": [
+      "Yellowstone recorded 4,744,353 visits in 2024.",
+      "Among the top visitation years listed, 2024 ranked second."
+    ]
+  },
+  {
+    "id": "K11",
+    "source": "water",
+    "claim": "Fresh surface-water withdrawals in 2015 were 14 percent less than in 2010, and fresh groundwater withdrawals were about 8 percent less than in 2010.",
+    "atoms": [
+      "Fresh surface-water withdrawals in 2015 were 14 percent less than in 2010.",
+      "Fresh groundwater withdrawals in 2015 were about 8 percent less than in 2010."
+    ]
+  },
+  {
+    "id": "K05",
+    "source": "park",
+    "claim": "Yellowstone recorded 4.74 million visits in 2024, and this was 44% lower than the 2022 visitation level.",
+    "atoms": [
+      "Yellowstone recorded 4.74 million visits in 2024.",
+      "Yellowstone visitation in 2024 was 44% lower than in 2022."
+    ]
+  },
+  {
+    "id": "K01",
+    "source": "water",
+    "claim": "Total withdrawals in 2015 were at their highest level since before 1970, and total water use in the United States in 2015 was estimated at about 322 Bgal/d.",
+    "atoms": [
+      "Total withdrawals in 2015 were at their highest level since before 1970.",
+      "Total water use in the United States in 2015 was estimated at about 322 Bgal/d."
+    ]
+  },
+  {
+    "id": "K10",
+    "source": "park",
+    "claim": "The 2021 visitation total listed for Yellowstone was 4,860,242, and the park recorded 4,501,382 visits in 2023.",
+    "atoms": [
+      "The listed 2021 Yellowstone visitation total was 4,860,242.",
+      "Yellowstone recorded 4,501,382 visits in 2023."
+    ]
+  },
+  {
+    "id": "K04",
+    "source": "water",
+    "claim": "Saline surface-water withdrawals in 2015 were 38.6 Bgal/d, and total saline groundwater withdrawals in 2015 were 2.34 Bgal/d.",
+    "atoms": [
+      "Saline surface-water withdrawals in 2015 were 38.6 Bgal/d.",
+      "Total saline groundwater withdrawals in 2015 were 2.34 Bgal/d."
+    ]
+  },
+  {
+    "id": "K12",
+    "source": "park",
+    "claim": "Yellowstone recorded 4.74 million visits in 2024, and overseas visitors accounted for 120,000 of those visits.",
+    "atoms": [
+      "Yellowstone recorded 4.74 million visits in 2024.",
+      "Overseas visitors accounted for 120,000 Yellowstone visits in 2024."
+    ]
+  },
+  {
+    "id": "K06",
+    "source": "water",
+    "claim": "California freshwater withdrawals in 2015 were 20 Bgal/d, and Texas freshwater withdrawals in 2015 were 15 Bgal/d.",
+    "atoms": [
+      "California freshwater withdrawals in 2015 were 20 Bgal/d.",
+      "Texas freshwater withdrawals in 2015 were 15 Bgal/d."
+    ]
+  },
+  {
+    "id": "K03",
+    "source": "park",
+    "claim": "Yellowstone visitation rose 44% from 2023 to 2024, and the park recorded 4,744,353 visits in 2024.",
+    "atoms": [
+      "Yellowstone visitation rose 44% from 2023 to 2024.",
+      "Yellowstone recorded 4,744,353 visits in 2024."
+    ]
+  },
+  {
+    "id": "K09",
+    "source": "water",
+    "claim": "The 2015 total withdrawals estimate was about 322 Bgal/d, and freshwater made up 91 percent of California’s total withdrawals in 2015.",
+    "atoms": [
+      "Total withdrawals in 2015 were estimated at about 322 Bgal/d.",
+      "Freshwater made up 91 percent of California’s total withdrawals in 2015."
+    ]
+  },
+  {
+    "id": "K07",
+    "source": "park",
+    "claim": "Yellowstone recorded 2,000,000 visits in 1990, and it recorded 4,600,000 visits in 2025.",
+    "atoms": [
+      "Yellowstone recorded 2,000,000 visits in 1990.",
+      "Yellowstone recorded 4,600,000 visits in 2025."
+    ]
+  }
+]
