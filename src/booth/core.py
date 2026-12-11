@@ -319,7 +319,7 @@ def _iter_top_level_candidates(
     duplicates inside nested objects are ignored. The object itself is still a
     plain dict.
     """
-    duplicates_by_id: Dict[int, Tuple[str, ...]] = {}
+    duplicates_by_id: Dict[int, Tuple[dict, Tuple[str, ...]]] = {}
 
     def collect(pairs: Sequence[Tuple[str, Any]]) -> Dict[str, Any]:
         result: Dict[str, Any] = {}
@@ -329,7 +329,9 @@ def _iter_top_level_candidates(
                 repeated.append(key)
             result[key] = value
         if repeated:
-            duplicates_by_id[id(result)] = tuple(repeated)
+            # Keep the dict itself, not just its id. A nested dict that is dropped
+            # (its key repeats) frees its id, and the top-level dict could reuse it.
+            duplicates_by_id[id(result)] = (result, tuple(repeated))
         return result
 
     decoder = json.JSONDecoder(object_pairs_hook=collect)
@@ -342,7 +344,9 @@ def _iter_top_level_candidates(
             idx = text.find("{", idx + 1)
             continue
         if isinstance(obj, dict):
-            yield obj, idx, duplicates_by_id.get(id(obj), ())
+            recorded = duplicates_by_id.get(id(obj))
+            found = recorded[1] if recorded is not None and recorded[0] is obj else ()
+            yield obj, idx, found
         idx = text.find("{", end)
 
 
