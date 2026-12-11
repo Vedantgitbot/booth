@@ -40,7 +40,7 @@ where = ["src"]
 [tool.setuptools.package-data]
 booth = ["py.typed"]
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "examples/KristofersJurevics_MCP_test"]
 [tool.mypy]
 # Run mypy on Python 3.12 in CI while checking compatibility with BOOTH's
 # minimum supported Python version.
