@@ -7,8 +7,15 @@ Contributors are credited in the release their work shipped in.
 
 ## [Unreleased]
 
-### CI
-- Advisory [qikly](https://github.com/gal-a/qikly) mutation check on pull requests that change Python (#51, #53). Thanks @gal-a.
+## [v0.6.2] — 2026-12-10 — duplicate keys, non-finite answers and async validators
+
+- A reply whose top-level JSON object repeats a key (two `confidence` values, say) is now a parse failure with the error `JSON object has duplicate keys: 'confidence'`, instead of silently using the last value. Only the top-level object counts: a repeated key inside a nested value or a string does not trigger it, and `.parsed` is still a plain dict. Prompts are unchanged byte for byte. (#56)
+- A non-finite `answer` (`1e400`, `-1e400`, `NaN`, `Infinity`) is rejected instead of being turned into the text `"inf"` or `"nan"`. The string `"inf"` is still ordinary text and still valid. A non-finite `confidence` was already rejected and now has tests.
+- An `async def` validator now raises `TypeError` before any model call, in both `check()` and `acheck()`, the same way a non-callable validator does (v0.5.5). Before, it was only caught at run time. The run-time guard stays as a backstop, for example for a lambda that wraps an async function.
+- Known limit: if the last object in a reply has a duplicate key, an earlier valid object can still be used (the v0.5.9 last-valid-object rule). A test pins this and it will be revisited in 0.7.0.
+- Tests: new `tests/test_v062_regressions.py` for the three fixes, and `tests/test_v062_qikly_gaps.py`, which pins nine behaviours in the new code that [qikly](https://github.com/gal-a/qikly) 0.7.0 showed no test checked (thanks @gal-a). Three older async-validator tests were updated because that behaviour changed on purpose. 655 tests pass, and qikly 0.7.0 plants all 183 possible faults in `core.py` and the suite catches every one.
+- CI: advisory [qikly](https://github.com/gal-a/qikly) mutation check on pull requests that change Python (#51, #53). Thanks @gal-a.
+- Examples: a claim-audit pilot and an OR-claim evidence check, including the case where an NLI comparator missed a supported clause (#57, @camerontjs-dot).
 
 ## [v0.6.1] — 2026-12-01 — fixes, tests and examples
 
@@ -163,7 +170,8 @@ On GSM8K, Qwen 7B scored 97.5% plain but 35.0% under the JSON-only prompt, and r
 
 - Initial release: `check()` with self-reported confidence and a reconsideration retry.
 
-[Unreleased]: https://github.com/Vedantgitbot/booth/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/Vedantgitbot/booth/compare/v0.6.2...HEAD
+[v0.6.2]: https://github.com/Vedantgitbot/booth/releases/tag/v0.6.2
 [v0.6.1]: https://github.com/Vedantgitbot/booth/releases/tag/v0.6.1
 [v0.6.0]: https://github.com/Vedantgitbot/booth/releases/tag/v0.6.0
 [v0.5.9]: https://github.com/Vedantgitbot/booth/releases/tag/v0.5.9
