@@ -40,3 +40,4 @@ Thumbs.db
 
 # Local tool output (qikly mutation-score reports)
 qikly-suite-score/
+examples/Vedantgitbot_latency_accuracy/output_qwen_v060/

@@ -315,17 +315,14 @@ def test_acheck_valid_validator_still_works():
     assert result.status == booth.ACCEPTED
 
 
-def test_async_validator_is_callable_so_it_gets_the_coroutine_message_not_typeerror():
-    """An async def validator passes the new callable() check and is
-    still handled by the existing 'must be synchronous' rejection."""
+def test_async_validator_is_rejected_upfront_with_a_typeerror():
+    """From v0.6.2 an async def validator is rejected before any model call.
+    Before, it passed the callable() check and failed at run time."""
     async def async_validator(answer):
         return True
 
-    result = booth.check(_call_fn_counter(), PROMPT, max_retries=0, validator=async_validator)
-
-    assert result.status == booth.UNCERTAIN
-    assert result.attempts[-1].passed_validation is False
-    assert "coroutine" in result.attempts[-1].validation_error
+    with pytest.raises(TypeError, match="synchronous"):
+        booth.check(_call_fn_counter(), PROMPT, max_retries=0, validator=async_validator)
 
 
 # ---------------------------------------------------------------------

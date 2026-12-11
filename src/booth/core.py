@@ -1,7 +1,20 @@
 import inspect
 import json
+import math
 from dataclasses import asdict, dataclass, field
-from typing import Any, Awaitable, Callable, Iterable, List, Optional, Sequence, Tuple, Union
+from typing import (
+    Any,
+    Awaitable,
+    Callable,
+    Dict,
+    Iterable,
+    Iterator,
+    List,
+    Optional,
+    Sequence,
+    Tuple,
+    Union,
+)
 
 CompareFn = Callable[[str, Sequence[str]], Union[bool, float]]
 ValidatorFn = Callable[[str], Union[bool, Tuple[bool, str]]]
@@ -290,24 +303,56 @@ def _build_validation_failure_prompt(
     )
 
 
-def _iter_top_level_objects_with_pos(text: str):
-    """Yield (object, start_index) for each top-level JSON object, in order.
+def _iter_top_level_candidates(
+    text: str,
+) -> Iterator[Tuple[dict, int, Tuple[str, ...]]]:
+    """Yield (object, start_index, duplicate_keys) for each top-level JSON object.
 
     Uses raw_decode at every '{' so braces inside string values are handled.
     Objects nested inside an object that decoded successfully are skipped, so a
     nested {"answer": ..., "confidence": ...} is never mistaken for the response.
+
+    The decoder keeps the last value when a key repeats. An object_pairs_hook
+    notes which keys repeated, without raising, because the scan loop treats a
+    ValueError as "not an object here" and would move on to a nested object.
+    Only the duplicate keys of the yielded top-level object are reported;
+    duplicates inside nested objects are ignored. The object itself is still a
+    plain dict.
     """
-    decoder = json.JSONDecoder()
+    duplicates_by_id: Dict[int, Tuple[str, ...]] = {}
+
+    def collect(pairs: Sequence[Tuple[str, Any]]) -> Dict[str, Any]:
+        result: Dict[str, Any] = {}
+        repeated: List[str] = []
+        for key, value in pairs:
+            if key in result and key not in repeated:
+                repeated.append(key)
+            result[key] = value
+        if repeated:
+            duplicates_by_id[id(result)] = tuple(repeated)
+        return result
+
+    decoder = json.JSONDecoder(object_pairs_hook=collect)
     idx = text.find("{")
     while idx != -1:
+        duplicates_by_id.clear()
         try:
             obj, end = decoder.raw_decode(text, idx)
         except (ValueError, OverflowError, RecursionError):
             idx = text.find("{", idx + 1)
             continue
         if isinstance(obj, dict):
-            yield obj, idx
+            yield obj, idx, duplicates_by_id.get(id(obj), ())
         idx = text.find("{", end)
+
+
+def _iter_top_level_objects_with_pos(text: str):
+    """Yield (object, start_index) for each top-level JSON object, in order.
+
+    Same scan as _iter_top_level_candidates, without the duplicate-key report.
+    """
+    for obj, start, _duplicates in _iter_top_level_candidates(text):
+        yield obj, start
 
 
 def _iter_top_level_objects(text: str):
@@ -345,9 +390,23 @@ def _exceeds_json_nesting_limit(text: str, limit: int = 1024) -> bool:
     return False
 
 
-def _attempt_from_parsed(parsed, raw_text: str) -> Tuple[Optional[Attempt], Optional[str]]:
+def _duplicate_keys_error(duplicate_keys: Sequence[str]) -> str:
+    # Keys come from the model, so keep the message short whatever they hold.
+    shown = ", ".join(repr(key)[:60] for key in list(duplicate_keys)[:5])
+    more = ", ..." if len(duplicate_keys) > 5 else ""
+    return f"JSON object has duplicate keys: {shown}{more}"
+
+
+def _attempt_from_parsed(
+    parsed, raw_text: str, duplicate_keys: Sequence[str] = ()
+) -> Tuple[Optional[Attempt], Optional[str]]:
     if not isinstance(parsed, dict):
         return None, f"parsed response was {type(parsed).__name__}, expected dict"
+
+    # A repeated key means the reply contradicts itself, and the decoder would
+    # silently keep the last value. Reject it instead of picking one.
+    if duplicate_keys:
+        return None, _duplicate_keys_error(duplicate_keys)
 
     answer = parsed.get("answer")
     confidence = parsed.get("confidence")
@@ -358,6 +417,10 @@ def _attempt_from_parsed(parsed, raw_text: str) -> Tuple[Optional[Attempt], Opti
     # looks like a real answer, so those are rejected.
     if isinstance(answer, (dict, list)):
         return None, "'answer' was a dict/list, not a scalar value"
+    # 1e400, NaN and Infinity decode to a float without raising. str() would
+    # turn them into "inf" or "nan", which look like real answers.
+    if isinstance(answer, float) and not math.isfinite(answer):
+        return None, "'answer' was a non-finite number (NaN or Infinity)"
     if not isinstance(answer, str):
         try:
             answer = str(answer)
@@ -428,10 +491,11 @@ def _parse_response(raw_text: str) -> Attempt:
 
     # The last valid top-level JSON object wins. Nested objects are never
     # candidates. If no object is valid, the error describes why the last one
-    # (the one closest to the end of the reply) was rejected.
+    # (the one closest to the end of the reply) was rejected. An object with a
+    # repeated key is invalid, so an earlier valid object can still be chosen.
     last_reason: Optional[str] = None
-    for obj, start in reversed(list(_iter_top_level_objects_with_pos(raw_text))):
-        attempt, error = _attempt_from_parsed(obj, raw_text)
+    for obj, start, duplicate_keys in reversed(list(_iter_top_level_candidates(raw_text))):
+        attempt, error = _attempt_from_parsed(obj, raw_text, duplicate_keys)
         if attempt is not None:
             attempt.pre_json_text = raw_text[:start].strip()
             return attempt
@@ -587,9 +651,17 @@ def _validate_parse_fn_callable(parse_fn) -> None:
 
 
 def _validate_validator_callable(validator) -> None:
-    # Fail before any LLM call is spent.
+    # Fail before any LLM call is spent. An async validator is rejected here,
+    # not after the model has answered. A sync function that returns a
+    # coroutine (a lambda wrapping an async def) passes this check and is still
+    # caught by the runtime guard in _run_validator.
     if validator is not None and not callable(validator):
         raise TypeError(f"validator must be callable, got {type(validator).__name__}")
+    if validator is not None and _is_async_callable(validator):
+        raise TypeError(
+            "validator must be synchronous. Resolve anything asynchronous "
+            "before calling check() or acheck() and pass a plain sync function."
+        )
 
 
 def _validate_evidence_args(evidence_threshold: float) -> None:

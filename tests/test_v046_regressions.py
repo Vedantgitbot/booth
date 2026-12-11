@@ -185,7 +185,7 @@ def test_run_validator_async_validator_fails_cleanly():
     assert "synchronous" in message.lower()
 
 
-def test_check_async_validator_produces_uncertain_no_warning():
+def test_check_wrapped_async_validator_produces_uncertain_no_warning():
     async def async_validator(answer):
         return True
 
@@ -195,7 +195,7 @@ def test_check_async_validator_produces_uncertain_no_warning():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         result = booth.check(
-            call_fn, "What is 6*7?", validator=async_validator, max_retries=0
+            call_fn, "What is 6*7?", validator=lambda ans: async_validator(ans), max_retries=0
         )
 
     assert result.status == booth.UNCERTAIN
@@ -203,7 +203,7 @@ def test_check_async_validator_produces_uncertain_no_warning():
     assert "coroutine" in result.attempts[0].validation_error.lower()
 
 
-def test_acheck_async_validator_produces_uncertain_no_warning():
+def test_acheck_wrapped_async_validator_produces_uncertain_no_warning():
     async def async_validator(answer):
         return True
 
@@ -214,7 +214,7 @@ def test_acheck_async_validator_produces_uncertain_no_warning():
         warnings.simplefilter("error")
         result = _run(
             booth.acheck(
-                call_fn, "What is 6*7?", validator=async_validator, max_retries=0
+                call_fn, "What is 6*7?", validator=lambda ans: async_validator(ans), max_retries=0
             )
         )
 
