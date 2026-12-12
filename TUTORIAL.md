@@ -85,6 +85,7 @@ booth.check(
     validator=None,
     parse_fn=None,
     suffix=None,
+    max_response_chars=262144,
 )
 ```
 
@@ -500,6 +501,41 @@ This pairs well with a validator. A validator can only check what the model was 
 ### Not changed by `suffix=`
 
 `suffix=` changes what BOOTH asks for. It does not change how replies are judged: parsing (§3.8), the validator (§3.6), ambiguity (§4), and the confidence threshold work the same way. `check_with_evidence()` makes no LLM call and has no suffix.
+
+---
+
+## 3.10 `max_response_chars`
+
+*Added in `v0.7.0`.*
+
+`max_response_chars` caps the length of the string `call_fn` returns, before any parsing. It is keyword-only and available on both `check()` and `acheck()`:
+
+```python
+result = booth.check(call_llm, prompt, max_response_chars=131_072)
+```
+
+The default is `booth.DEFAULT_MAX_RESPONSE_CHARS` (262,144 characters, about 256 KiB of ASCII). Pass `None` to disable the cap and keep the previous behaviour.
+
+### What happens over the limit
+
+An oversized reply is a normal parse failure for that attempt, not an exception:
+
+- `attempt.parse_ok` is `False`, `attempt.call_failed` stays `False`, and `attempt.error` reads `response exceeded max_response_chars (<limit>): got <n> characters`.
+- Normal retry handling applies. With retries left, the parse-failure retry prompt is used; it does not repeat the oversized reply. With none left, the result is `UNCERTAIN` and `result.method` is `"parse_failure"`.
+- The check runs before the default parser and before `parse_fn`, so neither ever sees an oversized reply.
+- `attempt.raw_text` keeps at most `max_response_chars` characters plus a `... [truncated: reply was <n> characters]` marker, so the guard does not store the full reply on the result or in `to_dict()`. If the reply is only just over the limit, the full reply is kept, because the marker would make the stored copy longer.
+
+### Why a cap
+
+BOOTH already rejects JSON nested deeper than 1024 levels, but a very large reply still costs time in the JSON scan and memory in `Attempt.raw_text`. On one machine, parsing a 4 MiB reply took about 108 ms for a single huge string field, 130 ms for a long reasoning trace followed by JSON, and 2.2 s for 1,000 unclosed openers near the depth limit. At the 262,144-character default, those same inputs took about 7 ms, 8 ms and 190 ms.
+
+The cap bounds the **input size, not the parse time**. Another pathological 262 KiB reply, made of repeated 1,000-deep failed objects, still took about 2.4 s, because the parser tries a decode at every `{`. The cap is a ceiling on how much text one reply can make BOOTH examine, not a latency guarantee; the shape of the reply still matters. `benchmarks/parse_size_probe.py` defines these shapes and prints the timing table so the numbers can be reproduced.
+
+Normal replies are far below the cap; it is aimed at pathological or runaway output.
+
+### Validation
+
+`max_response_chars` must be an `int` greater than or equal to 1, or `None`. A bool, float or string raises `TypeError`; `0` or a negative value raises `ValueError`. Validation happens before any LLM call.
 
 ---
 
@@ -1332,8 +1368,9 @@ These narrow down why a `check_with_evidence()` result came back `UNCERTAIN` or 
 # 22. Default Constants
 
 ```python
-booth.DEFAULT_THRESHOLD     # 0.7
-booth.DEFAULT_MAX_RETRIES   # 1
+booth.DEFAULT_THRESHOLD          # 0.7
+booth.DEFAULT_MAX_RETRIES        # 1
+booth.DEFAULT_MAX_RESPONSE_CHARS # 262144
 ```
 
 Useful when building application configuration around BOOTH.
@@ -1562,6 +1599,7 @@ from booth import (
     INVALID_SCORE,
     DEFAULT_THRESHOLD,
     DEFAULT_MAX_RETRIES,
+    DEFAULT_MAX_RESPONSE_CHARS,
     DEFAULT_SUFFIX,
     REASONING_SUFFIX,
 )
@@ -1571,7 +1609,7 @@ The three primary functions are `booth.check()`, `booth.acheck()`, and `booth.ch
 
 The primary result and type objects are `booth.Attempt`, `booth.BoothResult`, `booth.BoothRejected`, `booth.CompareFn`, `booth.ValidatorFn`, and `booth.ParseFn`.
 
-The status constants are `ACCEPTED`, `REPAIRED`, `AMBIGUOUS`, `UNCERTAIN`, and `BLOCKED`. The reason codes (`check_with_evidence()` results only) are `EMPTY_ANSWER`, `NO_EVIDENCE`, `EVIDENCE_DISAGREES`, `COMPARE_FAILED`, and `INVALID_SCORE`. The default configuration constants are `DEFAULT_THRESHOLD` and `DEFAULT_MAX_RETRIES`. The prompt templates are `DEFAULT_SUFFIX` and `REASONING_SUFFIX` (§22.1).
+The status constants are `ACCEPTED`, `REPAIRED`, `AMBIGUOUS`, `UNCERTAIN`, and `BLOCKED`. The reason codes (`check_with_evidence()` results only) are `EMPTY_ANSWER`, `NO_EVIDENCE`, `EVIDENCE_DISAGREES`, `COMPARE_FAILED`, and `INVALID_SCORE`. The default configuration constants are `DEFAULT_THRESHOLD`, `DEFAULT_MAX_RETRIES`, and `DEFAULT_MAX_RESPONSE_CHARS`. The prompt templates are `DEFAULT_SUFFIX` and `REASONING_SUFFIX` (§22.1).
 
 ---
 
@@ -1632,8 +1670,19 @@ These arguments raise a clear, specific error at the call site, before any LLM c
 | `validator` | `check()`, `acheck()` | `TypeError` if not callable (v0.5.5) |
 | `parse_fn` | `check()`, `acheck()` | `TypeError` if not callable or if `async def` (v0.5.7) |
 | `suffix` | `check()`, `acheck()` | `TypeError` if not `str`; `ValueError` if empty or whitespace-only (v0.6.0) |
+| `max_response_chars` | `check()`, `acheck()` | `TypeError` if not `int`/`None` or if `bool`; `ValueError` if less than 1 (v0.7.0) |
 | `answer` | `check_with_evidence()` | `TypeError` if not `str`/`None` (v0.4.9) |
 | `evidence_threshold` | `check_with_evidence()` | `TypeError` if not a real number; `ValueError` if outside `[0.0, 1.0]` |
+
+## New in v0.7.0
+
+| Change | Kind | Details |
+| --- | --- | --- |
+| `max_response_chars=` on `check()` / `acheck()` | Added | §3.10 |
+| `DEFAULT_MAX_RESPONSE_CHARS` | Added | §3.10 |
+| The size cap is on by default | Changed | §3.10 |
+
+A reply longer than the default cap is now a parse failure instead of being parsed. Pass `max_response_chars=None` to keep the previous behaviour.
 
 ## New in v0.6.0
 

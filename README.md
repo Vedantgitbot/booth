@@ -197,7 +197,7 @@ BOOTH provides three primary APIs:
 
 | Function | Execution | Purpose |
 | :--- | :--- | :--- |
-| `booth.check()` | Synchronous | Evaluates model responses for parsing, ambiguity, confidence, and an optional custom validator. Accepts an optional `parse_fn` for provider-native response formats and an optional `suffix=` to change the output instructions. Retries with reconsideration when appropriate. |
+| `booth.check()` | Synchronous | Evaluates model responses for parsing, ambiguity, confidence, and an optional custom validator. Accepts an optional `parse_fn` for provider-native response formats, an optional `suffix=` to change the output instructions, and an optional `max_response_chars` cap (262,144 characters by default). Retries with reconsideration when appropriate. |
 | `booth.check_with_evidence()` | Synchronous | Evaluates a supplied answer against application-provided evidence using your comparator. Does not call an LLM itself. |
 | `booth.acheck()` | Asynchronous | Async equivalent of `check()`, supporting async model callables and async execution loops. |
 

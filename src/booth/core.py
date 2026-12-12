@@ -36,6 +36,11 @@ INVALID_SCORE = "INVALID_SCORE"
 DEFAULT_THRESHOLD = 0.7
 DEFAULT_MAX_RETRIES = 1
 
+# 262,144 characters (about 256 KiB of ASCII). A valid reply is normally far
+# below this, while pathological multi-megabyte replies are rejected before
+# they reach the parser. Set max_response_chars=None to disable the cap.
+DEFAULT_MAX_RESPONSE_CHARS = 262_144
+
 # The default output instructions. Byte-identical to the 0.5.x text.
 DEFAULT_SUFFIX = """
 
@@ -484,6 +489,21 @@ def _failed_parse_attempt(raw_text: str, error: str) -> Attempt:
     )
 
 
+def _truncate_raw_text(raw_text: str, limit: int) -> str:
+    """Keep a bounded copy of an oversized reply for logs and debugging.
+
+    The cap exists to bound the work and memory a reply can cost, so storing
+    the full text here would defeat part of it. The marker records the real
+    length so the truncation is never mistaken for the model's exact reply.
+    If the reply is only just over the limit, the full text is shorter than
+    the truncated form would be, so keep it as-is.
+    """
+    marker = f"... [truncated: reply was {len(raw_text)} characters]"
+    if len(raw_text) <= limit + len(marker):
+        return raw_text
+    return raw_text[:limit] + marker
+
+
 def _attempt_from_parsed_response(parsed, raw_text: str) -> Attempt:
     attempt, error = _attempt_from_parsed(parsed, raw_text)
     return attempt if attempt is not None else _failed_parse_attempt(raw_text, error or "invalid parsed response")
@@ -629,6 +649,22 @@ def _validate_args(threshold: float, max_retries: int) -> None:
         raise TypeError(f"max_retries must be an int, got {type(max_retries).__name__}")
     if max_retries < 0:
         raise ValueError(f"max_retries must be >= 0, got {max_retries}")
+
+
+def _validate_max_response_chars(max_response_chars: Optional[int]) -> None:
+    # None disables the cap. bool is rejected even though it is an int: a
+    # limit of True/False is almost certainly a mistake.
+    if max_response_chars is None:
+        return
+    if isinstance(max_response_chars, bool) or not isinstance(max_response_chars, int):
+        raise TypeError(
+            "max_response_chars must be an int or None, got "
+            f"{type(max_response_chars).__name__}"
+        )
+    if max_response_chars < 1:
+        raise ValueError(
+            f"max_response_chars must be >= 1, got {max_response_chars}"
+        )
 
 
 def _validate_call_args(prompt, call_fn) -> None:
@@ -816,7 +852,17 @@ def _call_fn_to_attempt(raw) -> Optional[Attempt]:
     )
 
 
-def _parse_call_response(raw, parse_fn: Optional[ParseFn]) -> Attempt:
+def _parse_call_response(
+    raw: str, parse_fn: Optional[ParseFn], max_response_chars: Optional[int]
+) -> Attempt:
+    if max_response_chars is not None and len(raw) > max_response_chars:
+        # Check the size before either parser runs, so an oversized reply
+        # cannot make the default JSON scan (or a custom parse_fn) expensive.
+        return _failed_parse_attempt(
+            _truncate_raw_text(raw, max_response_chars),
+            "response exceeded max_response_chars "
+            f"({max_response_chars}): got {len(raw)} characters",
+        )
     if parse_fn is None:
         return _parse_response(raw)
     try:
@@ -841,9 +887,11 @@ def check(
     validator: Optional[ValidatorFn] = None,
     parse_fn: Optional[ParseFn] = None,
     suffix: Optional[str] = None,
+    max_response_chars: Optional[int] = DEFAULT_MAX_RESPONSE_CHARS,
 ) -> BoothResult:
     _validate_call_args(prompt, call_fn)
     _validate_args(threshold, max_retries)
+    _validate_max_response_chars(max_response_chars)
     if _is_async_callable(call_fn):
         raise TypeError(
             "check() requires a synchronous call_fn. Use acheck() for "
@@ -871,7 +919,11 @@ def check(
             attempt = _attempt_from_call_error(e)
         else:
             bad_return = _call_fn_to_attempt(raw)
-            attempt = bad_return if bad_return is not None else _parse_call_response(raw, parse_fn)
+            attempt = (
+                bad_return
+                if bad_return is not None
+                else _parse_call_response(raw, parse_fn, max_response_chars)
+            )
 
         if attempt.parse_ok:
             passed, err = _run_validator(validator, attempt.answer)
@@ -903,6 +955,7 @@ async def acheck(
     validator: Optional[ValidatorFn] = None,
     parse_fn: Optional[ParseFn] = None,
     suffix: Optional[str] = None,
+    max_response_chars: Optional[int] = DEFAULT_MAX_RESPONSE_CHARS,
 ) -> BoothResult:
     _validate_call_args(prompt, call_fn)
     if not _is_async_callable(call_fn):
@@ -912,6 +965,7 @@ async def acheck(
             "a synchronous call_fn."
         )
     _validate_args(threshold, max_retries)
+    _validate_max_response_chars(max_response_chars)
     _validate_on_attempt_callable(on_attempt)  # sync or async is decided per call below
     _validate_validator_callable(validator)
     _validate_parse_fn_callable(parse_fn)
@@ -927,7 +981,11 @@ async def acheck(
             attempt = _attempt_from_call_error(e)
         else:
             bad_return = _call_fn_to_attempt(raw)
-            attempt = bad_return if bad_return is not None else _parse_call_response(raw, parse_fn)
+            attempt = (
+                bad_return
+                if bad_return is not None
+                else _parse_call_response(raw, parse_fn, max_response_chars)
+            )
 
         if attempt.parse_ok:
             passed, err = _run_validator(validator, attempt.answer)
