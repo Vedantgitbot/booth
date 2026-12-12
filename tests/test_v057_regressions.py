@@ -1,6 +1,8 @@
 """Regression tests for v0.5.7: the parse_fn structured-output escape hatch."""
 
 import asyncio
+import gc
+from typing import Any
 
 import pytest
 
@@ -141,6 +143,39 @@ def test_async_parse_fn_is_rejected():
 
     with pytest.raises(TypeError, match="parse_fn must be synchronous"):
         booth.check(lambda prompt: "payload", "q", parse_fn=parse_fn)
+
+
+@pytest.mark.parametrize("use_async", [False, True], ids=["check", "acheck"])
+def test_parse_fn_returning_coroutine_is_rejected_without_warning(use_async, recwarn):
+    async def parse(raw):
+        return {"answer": raw, "confidence": 0.9}
+
+    def parse_fn(raw: str) -> Any:
+        # Simulate an untyped wrapper hiding the parser's async return.
+        return parse(raw)
+
+    async def async_call(prompt):
+        return "payload"
+
+    if use_async:
+        result = asyncio.run(
+            booth.acheck(async_call, "q", parse_fn=parse_fn, max_retries=0)
+        )
+    else:
+        result = booth.check(
+            lambda prompt: "payload", "q", parse_fn=parse_fn, max_retries=0
+        )
+
+    gc.collect()
+    assert not any(
+        issubclass(w.category, RuntimeWarning) and "was never awaited" in str(w.message)
+        for w in recwarn
+    )
+    assert result.status == booth.UNCERTAIN
+    assert result.method == "parse_failure"
+    error = result.attempts[0].error
+    assert error is not None
+    assert "parse_fn must be synchronous" in error
 
 
 def test_parse_fn_is_publicly_exported():

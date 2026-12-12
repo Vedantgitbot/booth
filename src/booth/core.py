@@ -823,6 +823,11 @@ def _parse_call_response(raw, parse_fn: Optional[ParseFn]) -> Attempt:
         parsed = parse_fn(raw)
     except Exception as e:
         return _failed_parse_attempt(raw, f"parse_fn raised {type(e).__name__}: {e}")
+    if inspect.iscoroutine(parsed):
+        parsed.close()  # A sync wrapper can bypass the upfront async check.
+        return _failed_parse_attempt(
+            raw, "parse_fn must be synchronous and return a dict, not a coroutine"
+        )
     return _attempt_from_parsed_response(parsed, raw)
 
 

@@ -7,6 +7,8 @@ Contributors are credited in the release their work shipped in.
 
 ## [Unreleased]
 
+- If a custom `parse_fn` returns a coroutine, `check()` and `acheck()` now close it and report that the parser must be synchronous. This avoids Python's unawaited-coroutine warning while preserving the parse failure. Regression tests cover both entry points.
+
 ## [v0.6.2] — 2026-12-10 — duplicate keys, non-finite answers and async validators
 
 - A reply whose top-level JSON object repeats a key (two `confidence` values, say) is now a parse failure with the error `JSON object has duplicate keys: 'confidence'`, instead of silently using the last value. Only the top-level object counts: a repeated key inside a nested value or a string does not trigger it, and `.parsed` is still a plain dict. Prompts are unchanged byte for byte. (#56)
