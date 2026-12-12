@@ -95,7 +95,11 @@ def test_valid_output_async_still_accepted():
 
 def test_fifty_thousand_nested_json_objects_fail_without_repeated_decoding():
     raw = '{"a":' * 50000 + '1' + '}' * 50000
-    result = booth.check(lambda prompt: raw, "q", max_retries=0)
+    # The reply is over the default size cap, so disable it to exercise the
+    # nesting guard this test is about (the cap is covered separately).
+    result = booth.check(
+        lambda prompt: raw, "q", max_retries=0, max_response_chars=None
+    )
     assert_parse_failure(result)
     assert "nesting" in result.attempts[0].error
 

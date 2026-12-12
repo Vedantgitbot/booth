@@ -7,6 +7,21 @@ Contributors are credited in the release their work shipped in.
 
 ## [Unreleased]
 
+### Added
+- **`max_response_chars=`** (keyword-only) on `check()` and `acheck()`. A reply longer than the limit is a parse failure for that attempt, not an exception: `attempt.error` names the limit and the actual length, `call_failed` stays `False`, and normal retry handling applies. The check runs before the default parser and before `parse_fn`, so neither sees an oversized reply. `attempt.raw_text` keeps a bounded copy (at most the limit plus a short truncation marker), so `to_dict()` does not retain the full reply either. The default is `DEFAULT_MAX_RESPONSE_CHARS` = 262,144 characters (about 256 KiB of ASCII; the limit counts characters, not bytes); pass `None` to disable it. (#54)
+- The cap bounds the reply size, not the parse time. On one machine (Python 3.13, unmodified v0.6.2), a 4 MiB reply took about 108 ms for a single huge string field, 130 ms for a long reasoning trace followed by JSON, and 2.2 s for 1,000 unclosed openers near the 1024-level depth guard. At the 262,144-character default those same inputs took about 7 ms, 8 ms, and 190 ms. Another pathological 262 KiB reply, made of repeated 1,000-deep failed objects, still took about 2.4 s, because the parser tries a decode at every `{`. The cap is a ceiling on input size, not a latency guarantee. `benchmarks/parse_size_probe.py` defines these four shapes and prints the timing table. (#54)
+
+### Changed
+- The cap is on by default, so a reply over 262,144 characters that used to be parsed is now a parse failure. This is the only behaviour change; pass `max_response_chars=None` for the previous behaviour.
+
+### Tests
+- New `tests/test_max_response_chars.py`: the at-limit and over-limit boundaries, the default constant and its public export, `None` disabling the cap, truncation in `Attempt.raw_text` and `to_dict()`, the slight-over-limit case where the full reply is kept, cap-before-`parse_fn`, cap-before-nesting-guard, the retry prompt, invalid argument types, keyword-only enforcement, and `check()`/`acheck()` parity including `acheck()`'s default.
+- `tests/test_v058_regressions.py` now passes `max_response_chars=None` in the 50,000-level nesting test, so that test still exercises the depth guard rather than the new size cap.
+
+### Docs
+- TUTORIAL §3.10, the `check()` signature, §22 default constants, the public API exports, the entry-point validation table, and the v0.7.0 change table.
+- `benchmarks/parse_size_probe.py`: the reproducible four-shape parser timing probe used for the numbers above.
+
 ## [v0.6.2] — 2026-12-10 — duplicate keys, non-finite answers and async validators
 
 - A reply whose top-level JSON object repeats a key (two `confidence` values, say) is now a parse failure with the error `JSON object has duplicate keys: 'confidence'`, instead of silently using the last value. Only the top-level object counts: a repeated key inside a nested value or a string does not trigger it, and `.parsed` is still a plain dict. Prompts are unchanged byte for byte. (#56)
