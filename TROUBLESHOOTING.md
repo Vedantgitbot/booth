@@ -2,7 +2,7 @@
 
 Known gotchas collected from real integration runs in `examples/`. Each entry follows the same shape: **symptom → cause → what to do**, with a link to where it was observed.
 
-The runs behind these entries used BOOTH 0.4.9 to 0.5.4. Entries 1, 3 and 4 were updated for v0.5.4, which added `call_failed`; entry 9 describes v0.5.5. Entry 10 comes from the benchmark in issues #32 and #33 (BOOTH 0.5.8, with the parser change from 0.5.9) and was rewritten for v0.6.0, which added `suffix=`. If a later release changes behavior, the [CHANGELOG](CHANGELOG.md) is the source of truth.
+The runs behind these entries used BOOTH 0.4.9 to 0.5.4. Entries 1, 3 and 4 were updated for v0.5.4, which added `call_failed`; entry 9 describes v0.5.5 and was extended for v0.6.2, and entry 11 describes v0.6.2. Entry 10 comes from the benchmark in issues #32 and #33 (BOOTH 0.5.8, with the parser change from 0.5.9) and was rewritten for v0.6.0, which added `suffix=`. If a later release changes behavior, the [CHANGELOG](CHANGELOG.md) is the source of truth.
 
 ## Contents
 
@@ -25,6 +25,8 @@ The runs behind these entries used BOOTH 0.4.9 to 0.5.4. Entries 1, 3 and 4 were
 9. [`TypeError: validator must be callable`](#9-typeerror-validator-must-be-callable)
 
 10. [Accuracy drops on reasoning-heavy tasks](#10-accuracy-drops-on-reasoning-heavy-tasks-maths-multi-step-questions)
+
+11. [A reply is rejected for a repeated key or a non-finite answer](#11-a-reply-is-rejected-for-a-repeated-key-or-a-non-finite-answer)
 
 ---
 
@@ -156,11 +158,13 @@ If you are on v0.5.3 or earlier, upgrade (`pip install -U boothpy`), or use the 
 
 ## 9. `TypeError: validator must be callable`
 
-**Symptom.** `check()` or `acheck()` raises `TypeError: validator must be callable, got <type>` before any LLM call is made.
+**Symptom.** `check()` or `acheck()` raises `TypeError` before any LLM call is made, either `validator must be callable, got <type>` or (from v0.6.2) `validator must be synchronous. Resolve anything asynchronous before calling check() or acheck() and pass a plain sync function.`
 
 **Cause.** From v0.5.5, a non-callable `validator` is rejected upfront. Before that it failed every attempt and returned `UNCERTAIN`, after spending all retries. The usual mistake is passing the result of calling a function (a `bool` or a `tuple`) instead of the function itself.
 
-**What to do.** Pass the function: `validator=is_valid` rather than `validator=is_valid(answer)`.
+From v0.6.2, an `async def` validator is rejected the same way. Before, it was only caught after the model had answered, and the failure text went into the retry prompt as if the model were at fault, which cost a second call. A validator is never awaited, so an async one cannot work.
+
+**What to do.** Pass the function: `validator=is_valid` rather than `validator=is_valid(answer)`. If the check needs asynchronous work, do that work before calling BOOTH and pass a plain synchronous function. A lambda that wraps an async function passes the upfront check, because BOOTH cannot see inside it. It is caught at run time instead and recorded as a failed validation.
 
 ---
 
@@ -202,3 +206,15 @@ To write your own, pass any non-empty string. It replaces the whole default inst
 - On v0.5.9 or earlier there is no `suffix=`. Upgrade, or wrap your `call_fn` and replace BOOTH's closing sentence, which breaks if that wording changes.
 
 **Seen in:** [`examples/Vedantgitbot_latency_accuracy`](examples/Vedantgitbot_latency_accuracy), issues [#32](https://github.com/Vedantgitbot/booth/issues/32) and [#33](https://github.com/Vedantgitbot/booth/issues/33).
+
+---
+
+## 11. A reply is rejected for a repeated key or a non-finite answer
+
+**Symptom.** An attempt fails to parse and `attempt.error` reads `JSON object has duplicate keys: 'confidence'` or `'answer' was a non-finite number (NaN or Infinity)`, although the reply looks like ordinary JSON. With retries left, the model is asked to correct its format.
+
+**Cause.** From v0.6.2, BOOTH no longer guesses in two cases that Python's decoder accepts silently. A top-level object that repeats a key, such as two `confidence` values, contradicts itself, and the decoder's last-value-wins rule would have let the higher one through. A non-finite number as `answer` (`NaN`, `Infinity`, or `1e400`, which Python reads as infinity) used to be turned into the text `"inf"` or `"nan"`. The string `"inf"` is still ordinary text and still valid.
+
+**What to do.** Read `attempt.raw_text` and `attempt.error` to see what the model sent. It is usually a model fault and the retry fixes it. If it keeps happening, check that your prompt or `suffix=` does not contain an example object with a repeated key. Only the top-level object is checked: a repeated key inside a nested value does not trigger it. If a reply holds several objects, the last valid one is used, and a later invalid one does not hide an earlier valid one.
+
+**Seen in:** issue [#56](https://github.com/Vedantgitbot/booth/issues/56).

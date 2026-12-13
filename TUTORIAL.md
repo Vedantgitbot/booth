@@ -1,6 +1,6 @@
 # BOOTH Tutorial
 
-A practical guide to BOOTH's public API and how each function, type, property, and method works. This version documents `v0.6.0`.
+A practical guide to BOOTH's public API and how each function, type, property, and method works. This version documents `v0.6.2`.
 
 BOOTH is a lightweight checkpoint layer for LLM outputs. It takes an LLM call, evaluates the returned response for parsing, ambiguity, confidence, and optional application-specific validation, and gives your application a structured `BoothResult`.
 
@@ -344,7 +344,9 @@ The result becomes `UNCERTAIN`, and the attempt records the validation error.
 
 ### Validators are synchronous
 
-Validators must be synchronous in both `check()` and `acheck()`. An `async def` validator produces a failed validation with a message saying so. If your validation needs asynchronous work, resolve that work before calling BOOTH.
+Validators must be synchronous in both `check()` and `acheck()`. Since `v0.6.2`, an `async def` validator raises `TypeError` immediately, before any LLM call, the same way a non-callable one does. Before, it was only caught after the model had answered, and the failure went into the retry prompt as if the model had caused it.
+
+A synchronous function that returns a coroutine, such as a lambda wrapping an async function, passes that check because BOOTH cannot see inside it. BOOTH catches it at run time and records a failed validation. If your validation needs asynchronous work, resolve that work before calling BOOTH.
 
 ---
 
@@ -413,6 +415,8 @@ When no `parse_fn` is given, BOOTH looks for the JSON object in the model's repl
 - **Braces in text are harmless.** Text such as `\frac{1}{2}` or `{x}` is not a JSON object and is skipped, and braces inside a JSON string value are ordinary content.
 - **Failures name the last object.** When several objects are invalid, `attempt.error` describes the last one in the reply.
 - **Very deep nesting is a parse failure.** JSON nested deeper than 1024 levels is rejected (since `v0.5.8`).
+- **A repeated key is a parse failure.** Since `v0.6.2`, a top-level object that repeats a key (two `confidence` values, say) is rejected with the error `JSON object has duplicate keys: 'confidence'`, instead of silently using the last value. Only the top-level object is checked. A repeated key inside a nested value or a string does not trigger it, and `.parsed` is still a plain dict. A later valid object is still preferred to an earlier one, and an earlier valid object can still be used if the last one is rejected.
+- **A non-finite `answer` is a parse failure.** Since `v0.6.2`, an `answer` of `NaN`, `Infinity`, `-Infinity`, or a number too large for a float (`1e400`) is rejected, instead of being turned into the text `"inf"` or `"nan"`. The string `"inf"` is still ordinary text. A non-finite `confidence` has always been rejected.
 - **The text before the chosen object is kept.** Since `v0.6.0` it is available as `attempt.pre_json_text` (§13).
 
 Before `v0.5.9` the first valid object was used, and a nested object could be picked instead of its invalid parent.
@@ -967,7 +971,9 @@ The resulting answer.
 
 It may be `None` when no usable answer was obtained. This includes the case where the model returned a `dict` or `list` for `answer` instead of a scalar: BOOTH rejects that as a schema violation rather than stringifying it into a misleading result.
 
-A numeric or boolean `answer` (for example `{"answer": 42}`) is not rejected. Since `v0.4.9` it is coerced to its string form (`"42"`), while `result.parsed` keeps the original value.
+A numeric or boolean `answer` (for example `{"answer": 42}`) is not rejected. Since `v0.4.9` it is coerced to its string form (`"42"`), while `result.parsed` keeps the original value. A non-finite number (`NaN`, `Infinity`, `1e400`) is the exception: since `v0.6.2` it is rejected, so it can no longer become the text `"inf"` or `"nan"`.
+
+The `answer` is opaque text. A string that happens to contain JSON, such as `"{\"city\": \"Paris\"}"`, is passed through unchanged, and only a real `dict` or `list` is rejected. If you expect structure inside the answer, check it in a `validator` (`json.loads` plus your own schema).
 
 An empty or whitespace-only `answer` is rejected (as of `v0.4.9`) regardless of how high the reported confidence is. The one exception is an `AMBIGUOUS` attempt: the model may legitimately leave `answer` blank while `interpretations` carries the content.
 
@@ -1613,7 +1619,7 @@ The status constants are `ACCEPTED`, `REPAIRED`, `AMBIGUOUS`, `UNCERTAIN`, and `
 
 ---
 
-# 30. Quick Reference (v0.5.2 to v0.6.0)
+# 30. Quick Reference (v0.5.2 to v0.6.2)
 
 ## Functions
 
@@ -1667,7 +1673,7 @@ These arguments raise a clear, specific error at the call site, before any LLM c
 | `threshold` | `check()`, `acheck()` | `ValueError` if outside `[0.0, 1.0]` |
 | `max_retries` | `check()`, `acheck()` | `TypeError` if not `int`; `ValueError` if negative |
 | `on_attempt` | `check()`, `acheck()` | `TypeError` if not callable (v0.5.3); `check()` also rejects an async one |
-| `validator` | `check()`, `acheck()` | `TypeError` if not callable (v0.5.5) |
+| `validator` | `check()`, `acheck()` | `TypeError` if not callable (v0.5.5) or if `async def` (v0.6.2) |
 | `parse_fn` | `check()`, `acheck()` | `TypeError` if not callable or if `async def` (v0.5.7) |
 | `suffix` | `check()`, `acheck()` | `TypeError` if not `str`; `ValueError` if empty or whitespace-only (v0.6.0) |
 | `max_response_chars` | `check()`, `acheck()` | `TypeError` if not `int`/`None` or if `bool`; `ValueError` if less than 1 (v0.7.0) |
@@ -1695,6 +1701,16 @@ A reply longer than the default cap is now a parse failure instead of being pars
 | The validator runs on ambiguous attempts | Changed | §3.6, §4 |
 
 The default prompt, the default retry wording, and the status BOOTH returns for an existing call are unchanged.
+
+## New in v0.6.2
+
+| Change | Kind | Details |
+| --- | --- | --- |
+| A repeated top-level key is a parse failure | Changed | §3.8 |
+| A non-finite `answer` is a parse failure | Changed | §3.8, §8.1 |
+| An `async def` validator raises `TypeError` upfront | Changed | §3.6 |
+
+All three turn a reply BOOTH used to accept by guessing, or an error it used to find late, into a clear rejection. The default prompt is unchanged.
 
 ## Important result properties
 
