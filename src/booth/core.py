@@ -756,6 +756,13 @@ def check_with_evidence(
     if answer is not None and not isinstance(answer, str):
         raise TypeError(f"answer must be a str, got {type(answer).__name__}")
 
+    if isinstance(evidence, (str, bytes, bytearray)):
+        raise TypeError(
+        f"evidence must be an iterable of strings, not {type(evidence).__name__}. "
+        "Did you mean to wrap individual strings in a list or tuple?"
+    )
+
+
     if not answer or not answer.strip():
         return BoothResult(
             answer=None, status=UNCERTAIN, confidence=None,

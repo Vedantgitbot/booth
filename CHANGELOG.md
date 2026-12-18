@@ -14,6 +14,8 @@ Contributors are credited in the release their work shipped in.
 ### Changed
 - The cap is on by default, so a reply over 262,144 characters that used to be parsed is now a parse failure. This is the only behaviour change; pass `max_response_chars=None` for the previous behaviour.
 
+- `check_with_evidence()` now rejects bare `str`, `bytes`, and `bytearray` evidence with `TypeError` and advises callers to wrap individual strings in a list. (#63)
+
 ### Fixed
 - If a custom `parse_fn` returns a coroutine, `check()` and `acheck()` now close it and report that the parser must be synchronous. This avoids Python's unawaited-coroutine warning while keeping the parse failure. Regression tests cover both entry points. Reported and fixed by @mindlesslyr (#59, #60).
 
