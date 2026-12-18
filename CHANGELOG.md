@@ -12,9 +12,8 @@ Contributors are credited in the release their work shipped in.
 - The cap bounds the reply size, not the parse time. On one machine (Python 3.13, unmodified v0.6.2), a 4 MiB reply took about 108 ms for a single huge string field, 130 ms for a long reasoning trace followed by JSON, and 2.2 s for 1,000 unclosed openers near the 1024-level depth guard. At the 262,144-character default those same inputs took about 7 ms, 8 ms, and 190 ms. Another pathological 262 KiB reply, made of repeated 1,000-deep failed objects, still took about 2.4 s, because the parser tries a decode at every `{`. The cap is a ceiling on input size, not a latency guarantee. `benchmarks/parse_size_probe.py` defines these four shapes and prints the timing table. (#54)
 
 ### Changed
-- The cap is on by default, so a reply over 262,144 characters that used to be parsed is now a parse failure. This is the only behaviour change; pass `max_response_chars=None` for the previous behaviour.
-
-- `check_with_evidence()` now rejects bare `str`, `bytes`, and `bytearray` evidence with `TypeError` and advises callers to wrap individual strings in a list. (#63)
+- The cap is on by default, so a reply over 262,144 characters that used to be parsed is now a parse failure. Pass `max_response_chars=None` for the previous behaviour.
+- `check_with_evidence()` now raises `TypeError` when `evidence` is a bare `str`, `bytes` or `bytearray`, which a comparator would otherwise see one character at a time. The message says to wrap it in a list. An empty string is rejected the same way; before, it returned `UNCERTAIN` with `NO_EVIDENCE`. An empty list or tuple behaves as before. Thanks @shivansmh. (#63, #64)
 
 ### Fixed
 - If a custom `parse_fn` returns a coroutine, `check()` and `acheck()` now close it and report that the parser must be synchronous. This avoids Python's unawaited-coroutine warning while keeping the parse failure. Regression tests cover both entry points. Reported and fixed by @mindlesslyr (#59, #60).
