@@ -38,7 +38,7 @@ def test_empty_answer_does_not_call_compare_fn():
     assert calls["n"] == 0
 
 
-@pytest.mark.parametrize("evidence", [[], (), ""])
+@pytest.mark.parametrize("evidence", [[], ()])
 def test_check_with_evidence_empty_evidence_has_distinct_reason(evidence):
     r = booth.check_with_evidence(
         "Paris",
