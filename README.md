@@ -154,6 +154,8 @@ else:
     print(f"Evidence check returned {result.status}: {result.detail}")
 ```
 
+Pass `evidence` as a list of strings. A bare string raises `TypeError` (v0.6.3+).
+
 > The specific fabricated number can vary between model runs. The important distinction is whether the answer agrees with the supplied evidence.
 
 ### The comparator matters

@@ -130,7 +130,7 @@ def test_duplicate_reply_is_rejected_by_acheck_too():
 def test_rejected_last_object_falls_back_to_an_earlier_valid_object():
     # Deliberate for 0.6.2: an object with a repeated key is invalid, and
     # invalid objects are skipped (the v0.5.9 last-valid-object rule), so an
-    # earlier valid object is used. Revisit for 0.7.0 if that is too lenient.
+    # earlier valid object is used. Revisit if that is too lenient.
     raw = GOOD + "\n" + DUPLICATE_REPLIES[0]
     result = run_check(raw)
     assert result.ok

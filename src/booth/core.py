@@ -36,9 +36,7 @@ INVALID_SCORE = "INVALID_SCORE"
 DEFAULT_THRESHOLD = 0.7
 DEFAULT_MAX_RETRIES = 1
 
-# 262,144 characters (about 256 KiB of ASCII). A valid reply is normally far
-# below this, while pathological multi-megabyte replies are rejected before
-# they reach the parser. Set max_response_chars=None to disable the cap.
+# Replies longer than this are rejected before parsing. None disables the cap.
 DEFAULT_MAX_RESPONSE_CHARS = 262_144
 
 # The default output instructions. Byte-identical to the 0.5.x text.
@@ -62,9 +60,7 @@ not pad the confidence toward 1.0 out of politeness — under-confidence \
 and over-confidence are both penalized. Output ONLY the JSON object, \
 nothing else."""
 
-# Same JSON schema and guidance as DEFAULT_SUFFIX, but the model may work
-# the question out first. The parser takes the last valid top-level object,
-# so the JSON object just has to come last.
+# Same schema as DEFAULT_SUFFIX, but the model may reason first; the JSON object must come last.
 REASONING_SUFFIX = """
 
 If the question needs working out, think it through step by step first. \
@@ -126,20 +122,16 @@ class Attempt:
     passed_validation: bool = True
     validation_error: Optional[str] = None
     parsed: Optional[dict] = None
-    # True when call_fn raised or returned a non-string, so there was no
-    # response to parse.
+    # True when call_fn raised or returned a non-str.
     call_failed: bool = False
-    # Text before the JSON object the default parser selected, stripped of
-    # surrounding whitespace ("" if the object starts the reply). None when
-    # nothing was parsed, or when a custom parse_fn was used.
+    # Text before the chosen JSON object; None if nothing parsed or parse_fn was used.
     pre_json_text: Optional[str] = None
 
 
 class BoothRejected(Exception):
-    """Raised by BoothResult.unwrap() on a non-ok result.
+    """Raised by unwrap() on a non-ok result; the full result is on `.result`.
 
-    The full result is on `.result`. The message leaves out the rejected
-    answer text on purpose, since exception messages tend to end up in logs.
+    The message omits the answer text because exception messages end up in logs.
     """
 
     def __init__(self, result: "BoothResult"):
@@ -181,9 +173,7 @@ class BoothResult:
     def call_failed(self) -> bool:
         """True if every attempt failed because call_fn itself failed.
 
-        Derived from the attempts, same idea as all_parse_failed. A call error
-        and a garbage response both still report method == "parse_failure";
-        use this (or attempt.call_failed) to tell them apart.
+        A call error and a garbage reply both give method == "parse_failure".
         """
         return bool(self.attempts) and all(a.call_failed for a in self.attempts)
 
@@ -206,10 +196,7 @@ class BoothResult:
         return "confidence"
 
     def unwrap(self) -> str:
-        """Return .answer if the result is ok, otherwise raise BoothRejected.
-
-        .answer itself stays populated on rejected results, for debugging.
-        """
+        """Return .answer if the result is ok, otherwise raise BoothRejected."""
         if not self.ok or self.answer is None:
             raise BoothRejected(self)
         return self.answer
@@ -275,8 +262,7 @@ def _build_parse_failure_prompt(
     original_prompt: str, previous: Attempt, suffix: str = DEFAULT_SUFFIX
 ) -> str:
     if suffix == DEFAULT_SUFFIX:
-        # Exact 0.5.x wording. "Nothing else" is only right for the default
-        # suffix, which asks for the JSON object and nothing more.
+        # Exact 0.5.x wording; "nothing else" only fits the default suffix.
         instruction = (
             f"Your previous response could not be parsed: it did not "
             f"contain a valid JSON object with the required keys. Output "
@@ -313,16 +299,9 @@ def _iter_top_level_candidates(
 ) -> Iterator[Tuple[dict, int, Tuple[str, ...]]]:
     """Yield (object, start_index, duplicate_keys) for each top-level JSON object.
 
-    Uses raw_decode at every '{' so braces inside string values are handled.
-    Objects nested inside an object that decoded successfully are skipped, so a
-    nested {"answer": ..., "confidence": ...} is never mistaken for the response.
-
-    The decoder keeps the last value when a key repeats. An object_pairs_hook
-    notes which keys repeated, without raising, because the scan loop treats a
-    ValueError as "not an object here" and would move on to a nested object.
-    Only the duplicate keys of the yielded top-level object are reported;
-    duplicates inside nested objects are ignored. The object itself is still a
-    plain dict.
+    Nested objects are skipped. Duplicate keys are noted by a pairs hook, not
+    raised, because the scan loop treats a ValueError as "no object here".
+    Only the top-level object's duplicates are reported.
     """
     duplicates_by_id: Dict[int, Tuple[dict, Tuple[str, ...]]] = {}
 
@@ -334,8 +313,7 @@ def _iter_top_level_candidates(
                 repeated.append(key)
             result[key] = value
         if repeated:
-            # Keep the dict itself, not just its id. A nested dict that is dropped
-            # (its key repeats) frees its id, and the top-level dict could reuse it.
+            # Keep the dict, not just its id: a dropped nested dict frees its id for reuse.
             duplicates_by_id[id(result)] = (result, tuple(repeated))
         return result
 
@@ -356,10 +334,7 @@ def _iter_top_level_candidates(
 
 
 def _iter_top_level_objects_with_pos(text: str):
-    """Yield (object, start_index) for each top-level JSON object, in order.
-
-    Same scan as _iter_top_level_candidates, without the duplicate-key report.
-    """
+    """Yield (object, start_index) for each top-level JSON object, in order."""
     for obj, start, _duplicates in _iter_top_level_candidates(text):
         yield obj, start
 
@@ -371,11 +346,9 @@ def _iter_top_level_objects(text: str):
 
 
 def _exceeds_json_nesting_limit(text: str, limit: int = 1024) -> bool:
-    """Reject pathological JSON depth before scanning every possible object start.
+    """True if the text nests deeper than `limit`, so it is rejected before the scan.
 
-    The decoder has a recursion limit. Trying it at each brace in a deeply
-    nested payload otherwise turns one malformed model answer into many costly
-    decode attempts. Quotes and escaped characters do not contribute to depth.
+    Quotes and escaped characters do not count toward depth.
     """
     depth = 0
     quoted = False
@@ -412,8 +385,7 @@ def _attempt_from_parsed(
     if not isinstance(parsed, dict):
         return None, f"parsed response was {type(parsed).__name__}, expected dict"
 
-    # A repeated key means the reply contradicts itself, and the decoder would
-    # silently keep the last value. Reject it instead of picking one.
+    # A repeated key means the reply contradicts itself; reject it, don't pick one.
     if duplicate_keys:
         return None, _duplicate_keys_error(duplicate_keys)
 
@@ -422,12 +394,10 @@ def _attempt_from_parsed(
     if answer is None or confidence is None:
         return None, "JSON object is missing the required 'answer' or 'confidence' key"
 
-    # Scalars get stringified. dict/list would turn into a repr that
-    # looks like a real answer, so those are rejected.
+    # Scalars are stringified; a dict/list would become a misleading repr, so reject it.
     if isinstance(answer, (dict, list)):
         return None, "'answer' was a dict/list, not a scalar value"
-    # 1e400, NaN and Infinity decode to a float without raising. str() would
-    # turn them into "inf" or "nan", which look like real answers.
+    # 1e400, NaN and Infinity decode without raising; str() would make them "inf"/"nan".
     if isinstance(answer, float) and not math.isfinite(answer):
         return None, "'answer' was a non-finite number (NaN or Infinity)"
     if not isinstance(answer, str):
@@ -490,13 +460,9 @@ def _failed_parse_attempt(raw_text: str, error: str) -> Attempt:
 
 
 def _truncate_raw_text(raw_text: str, limit: int) -> str:
-    """Keep a bounded copy of an oversized reply for logs and debugging.
+    """Bounded copy of an oversized reply, with a marker giving the real length.
 
-    The cap exists to bound the work and memory a reply can cost, so storing
-    the full text here would defeat part of it. The marker records the real
-    length so the truncation is never mistaken for the model's exact reply.
-    If the reply is only just over the limit, the full text is shorter than
-    the truncated form would be, so keep it as-is.
+    A reply barely over the limit is kept whole: truncating would not shorten it.
     """
     marker = f"... [truncated: reply was {len(raw_text)} characters]"
     if len(raw_text) <= limit + len(marker):
@@ -513,10 +479,9 @@ def _parse_response(raw_text: str) -> Attempt:
     if _exceeds_json_nesting_limit(raw_text):
         return _failed_parse_attempt(raw_text, "JSON nesting exceeds the safe parser limit")
 
-    # The last valid top-level JSON object wins. Nested objects are never
-    # candidates. If no object is valid, the error describes why the last one
-    # (the one closest to the end of the reply) was rejected. An object with a
-    # repeated key is invalid, so an earlier valid object can still be chosen.
+    # The last valid top-level object wins; nested ones are never candidates.
+    # If none is valid, the error describes the last one. An object with a repeated
+    # key is invalid, so an earlier valid object can still be chosen.
     last_reason: Optional[str] = None
     for obj, start, duplicate_keys in reversed(list(_iter_top_level_candidates(raw_text))):
         attempt, error = _attempt_from_parsed(obj, raw_text, duplicate_keys)
@@ -652,8 +617,7 @@ def _validate_args(threshold: float, max_retries: int) -> None:
 
 
 def _validate_max_response_chars(max_response_chars: Optional[int]) -> None:
-    # None disables the cap. bool is rejected even though it is an int: a
-    # limit of True/False is almost certainly a mistake.
+    # None disables the cap; bool is rejected even though it is an int.
     if max_response_chars is None:
         return
     if isinstance(max_response_chars, bool) or not isinstance(max_response_chars, int):
@@ -691,10 +655,8 @@ def _validate_parse_fn_callable(parse_fn) -> None:
 
 
 def _validate_validator_callable(validator) -> None:
-    # Fail before any LLM call is spent. An async validator is rejected here,
-    # not after the model has answered. A sync function that returns a
-    # coroutine (a lambda wrapping an async def) passes this check and is still
-    # caught by the runtime guard in _run_validator.
+    # Fail before any LLM call. A sync wrapper that returns a coroutine passes
+    # here and is caught at run time in _run_validator.
     if validator is not None and not callable(validator):
         raise TypeError(f"validator must be callable, got {type(validator).__name__}")
     if validator is not None and _is_async_callable(validator):
@@ -705,7 +667,7 @@ def _validate_validator_callable(validator) -> None:
 
 
 def _validate_evidence_args(evidence_threshold: float) -> None:
-    # bool is rejected here (unlike max_retries): True/False as a threshold is almost certainly a mistake.
+    # bool is rejected: True/False as a threshold is almost certainly a mistake.
     if isinstance(evidence_threshold, bool) or not isinstance(evidence_threshold, (int, float)):
         raise TypeError(
             f"evidence_threshold must be a real number, got {type(evidence_threshold).__name__}"
@@ -719,9 +681,8 @@ def _validate_evidence_args(evidence_threshold: float) -> None:
 def _materialize_evidence(evidence: Any) -> Sequence[str]:
     """Turn a one-shot iterable (generator, iterator) into a list.
 
-    Anything that supports len() (list, tuple, str, numpy array) is returned
-    untouched. Non-iterables (None, ints) are returned as-is so the empty
-    check handles them like before.
+    Anything with len() (list, tuple, numpy array) is returned untouched, and
+    non-iterables (None, ints) as-is, so the empty check handles them.
     """
     try:
         len(evidence)
@@ -758,10 +719,9 @@ def check_with_evidence(
 
     if isinstance(evidence, (str, bytes, bytearray)):
         raise TypeError(
-        f"evidence must be an iterable of strings, not {type(evidence).__name__}. "
-        "Did you mean to wrap individual strings in a list or tuple?"
-    )
-
+            f"evidence must be an iterable of strings, not {type(evidence).__name__}. "
+            "Did you mean to wrap individual strings in a list or tuple?"
+        )
 
     if not answer or not answer.strip():
         return BoothResult(
@@ -843,10 +803,7 @@ def _attempt_from_call_error(e: Exception) -> Attempt:
 
 
 def _call_fn_to_attempt(raw) -> Optional[Attempt]:
-    """Turn a non-string return from call_fn into a failed Attempt.
-
-    Returns None when raw is a str, meaning normal parsing should go ahead.
-    """
+    """Failed Attempt for a non-str return from call_fn, or None if raw is a str."""
     if isinstance(raw, str):
         return None
     return Attempt(
@@ -863,8 +820,7 @@ def _parse_call_response(
     raw: str, parse_fn: Optional[ParseFn], max_response_chars: Optional[int]
 ) -> Attempt:
     if max_response_chars is not None and len(raw) > max_response_chars:
-        # Check the size before either parser runs, so an oversized reply
-        # cannot make the default JSON scan (or a custom parse_fn) expensive.
+        # Checked before either parser runs, so an oversized reply never reaches them.
         return _failed_parse_attempt(
             _truncate_raw_text(raw, max_response_chars),
             "response exceeded max_response_chars "

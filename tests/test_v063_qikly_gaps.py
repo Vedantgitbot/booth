@@ -1,4 +1,4 @@
-"""v0.7.0: behaviours in the new max_response_chars code that qikly showed no
+"""v0.6.3: behaviours in the new max_response_chars code that qikly showed no
 test checked. Each test pins the boundary that was only described in prose."""
 
 import booth

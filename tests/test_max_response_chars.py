@@ -1,4 +1,4 @@
-"""v0.7.0: max_response_chars= on check() and acheck().
+"""v0.6.3: max_response_chars= on check() and acheck().
 
 A reply longer than the cap is a normal parse failure, not an exception. The
 cap runs before either parser, and the stored raw_text is truncated so the

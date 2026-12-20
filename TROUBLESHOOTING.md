@@ -2,7 +2,7 @@
 
 Known gotchas collected from real integration runs in `examples/`. Each entry follows the same shape: **symptom → cause → what to do**, with a link to where it was observed.
 
-The runs behind these entries used BOOTH 0.4.9 to 0.5.4. Entries 1, 3 and 4 were updated for v0.5.4, which added `call_failed`; entry 9 describes v0.5.5 and was extended for v0.6.2, and entry 11 describes v0.6.2. Entry 10 comes from the benchmark in issues #32 and #33 (BOOTH 0.5.8, with the parser change from 0.5.9) and was rewritten for v0.6.0, which added `suffix=`. If a later release changes behavior, the [CHANGELOG](CHANGELOG.md) is the source of truth.
+The runs behind these entries used BOOTH 0.4.9 to 0.5.4. Entries 1, 3 and 4 were updated for v0.5.4, which added `call_failed`; entry 9 describes v0.5.5 and was extended for v0.6.2, entry 11 describes v0.6.2, and entries 12 and 13 describe v0.6.3. Entry 10 comes from the benchmark in issues #32 and #33 (BOOTH 0.5.8, with the parser change from 0.5.9) and was rewritten for v0.6.0, which added `suffix=`. If a later release changes behavior, the [CHANGELOG](CHANGELOG.md) is the source of truth.
 
 ## Contents
 
@@ -27,6 +27,10 @@ The runs behind these entries used BOOTH 0.4.9 to 0.5.4. Entries 1, 3 and 4 were
 10. [Accuracy drops on reasoning-heavy tasks](#10-accuracy-drops-on-reasoning-heavy-tasks-maths-multi-step-questions)
 
 11. [A reply is rejected for a repeated key or a non-finite answer](#11-a-reply-is-rejected-for-a-repeated-key-or-a-non-finite-answer)
+
+12. [`check_with_evidence()` raises `TypeError` for a bare string as evidence](#12-check_with_evidence-raises-typeerror-for-a-bare-string-as-evidence)
+
+13. [A long reply is rejected for exceeding `max_response_chars`](#13-a-long-reply-is-rejected-for-exceeding-max_response_chars)
 
 ---
 
@@ -218,3 +222,27 @@ To write your own, pass any non-empty string. It replaces the whole default inst
 **What to do.** Read `attempt.raw_text` and `attempt.error` to see what the model sent. It is usually a model fault and the retry fixes it. If it keeps happening, check that your prompt or `suffix=` does not contain an example object with a repeated key. Only the top-level object is checked: a repeated key inside a nested value does not trigger it. If a reply holds several objects, the last valid one is used, and a later invalid one does not hide an earlier valid one.
 
 **Seen in:** issue [#56](https://github.com/Vedantgitbot/booth/issues/56).
+
+---
+
+## 12. `check_with_evidence()` raises `TypeError` for a bare string as evidence
+
+**Symptom.** `check_with_evidence()` raises `TypeError: evidence must be an iterable of strings, not str` (or `bytes`, `bytearray`) before `compare_fn` runs.
+
+**Cause.** From v0.6.3, BOOTH rejects a bare `str`, `bytes` or `bytearray` as evidence. A string is itself an iterable of one-character strings, so before this a comparator that looped over `evidence` saw single characters and returned a silently wrong score. An empty string used to return `UNCERTAIN` with `NO_EVIDENCE`; it now raises too.
+
+**What to do.** Wrap a single passage in a list: `evidence=[passage]`. If the evidence comes from a database row or a tool result, turn each field into a readable string first, and include the subject in each string so a comparator can tell what it is about. An empty list or tuple still returns `NO_EVIDENCE`.
+
+**Seen in:** issue [#63](https://github.com/Vedantgitbot/booth/issues/63), raised in the comments on the DEV post about NLI comparator scores.
+
+---
+
+## 13. A long reply is rejected for exceeding `max_response_chars`
+
+**Symptom.** An attempt fails to parse and `attempt.error` reads `response exceeded max_response_chars (262144): got <n> characters`. With no retries left the result is `UNCERTAIN` with `method == "parse_failure"`, and `call_failed` is `False`. `attempt.raw_text` ends with `... [truncated: reply was <n> characters]`.
+
+**Cause.** From v0.6.3, a reply longer than `max_response_chars` (262,144 characters by default) is rejected before any parsing. It is usually runaway output, such as a model repeating itself until the token limit.
+
+**What to do.** Check the output-token limit in your own `call_fn`. If very long replies are legitimate, raise the cap, for example `max_response_chars=1_000_000`, or pass `None` to restore the earlier behaviour. The cap limits input size, not parse time (Tutorial §3.10). `attempt.raw_text` holds only a truncated copy of the reply.
+
+**Seen in:** issue [#54](https://github.com/Vedantgitbot/booth/issues/54).

@@ -1,8 +1,8 @@
 # Changelog
 
-All notable changes to BOOTH are documented here. Versions follow
-[Semantic Versioning](https://semver.org/): additive, backward-compatible
-changes bump the minor version; fixes, docs and tests bump the patch version.
+All notable changes to BOOTH are documented here. Versions are MAJOR.MINOR.PATCH.
+While BOOTH is below 1.0, a patch release may add a feature or change a default.
+Every behaviour change is listed under "Changed", and a breaking one is marked BREAKING.
 Contributors are credited in the release their work shipped in.
 
 ## [Unreleased]
@@ -21,9 +21,11 @@ Contributors are credited in the release their work shipped in.
 ### Tests
 - New `tests/test_max_response_chars.py`: the at-limit and over-limit boundaries, the default constant and its public export, `None` disabling the cap, truncation in `Attempt.raw_text` and `to_dict()`, the slight-over-limit case where the full reply is kept, cap-before-`parse_fn`, cap-before-nesting-guard, the retry prompt, invalid argument types, keyword-only enforcement, and `check()`/`acheck()` parity including `acheck()`'s default.
 - `tests/test_v058_regressions.py` now passes `max_response_chars=None` in the 50,000-level nesting test, so that test still exercises the depth guard rather than the new size cap.
+- New `tests/test_v063_regressions.py`: bare `str`, `bytes`, `bytearray` and empty-string evidence raise `TypeError`, and a list of one string still works. The empty-string case was removed from a parametrized test in `tests/test_v051_regressions.py`, because it now raises instead of returning `NO_EVIDENCE`.
+- New `tests/test_v063_qikly_gaps.py`: pins the truncation boundary in `_truncate_raw_text`, which [qikly](https://github.com/gal-a/qikly) 0.7.0 showed no test checked (thanks @gal-a).
 
 ### Docs
-- TUTORIAL §3.10, the `check()` signature, §22 default constants, the public API exports, the entry-point validation table, and the v0.7.0 change table.
+- TUTORIAL §3.10, the `check()` signature, §22 default constants, the public API exports, the entry-point validation table, and the v0.6.3 change table. TUTORIAL §3.7 (coroutine `parse_fn`) and §7.2 (bare-string evidence). TROUBLESHOOTING entries 12 and 13. USECASES §6 and the README evidence example.
 - `benchmarks/parse_size_probe.py`: the reproducible four-shape parser timing probe used for the numbers above.
 
 ### Examples
@@ -34,7 +36,7 @@ Contributors are credited in the release their work shipped in.
 - A reply whose top-level JSON object repeats a key (two `confidence` values, say) is now a parse failure with the error `JSON object has duplicate keys: 'confidence'`, instead of silently using the last value. Only the top-level object counts: a repeated key inside a nested value or a string does not trigger it, and `.parsed` is still a plain dict. Prompts are unchanged byte for byte. (#56)
 - A non-finite `answer` (`1e400`, `-1e400`, `NaN`, `Infinity`) is rejected instead of being turned into the text `"inf"` or `"nan"`. The string `"inf"` is still ordinary text and still valid. A non-finite `confidence` was already rejected and now has tests.
 - An `async def` validator now raises `TypeError` before any model call, in both `check()` and `acheck()`, the same way a non-callable validator does (v0.5.5). Before, it was only caught at run time. The run-time guard stays as a backstop, for example for a lambda that wraps an async function.
-- Known limit: if the last object in a reply has a duplicate key, an earlier valid object can still be used (the v0.5.9 last-valid-object rule). A test pins this and it will be revisited in 0.7.0.
+- Known limit: if the last object in a reply has a duplicate key, an earlier valid object can still be used (the v0.5.9 last-valid-object rule). A test pins this, and it may be revisited in a later release.
 - Tests: new `tests/test_v062_regressions.py` for the three fixes, and `tests/test_v062_qikly_gaps.py`, which pins nine behaviours in the new code that [qikly](https://github.com/gal-a/qikly) 0.7.0 showed no test checked (thanks @gal-a). Three older async-validator tests were updated because that behaviour changed on purpose. 655 tests pass, and qikly 0.7.0 plants all 183 possible faults in `core.py` and the suite catches every one.
 - Docs: `TUTORIAL.md` (§3.6, §3.8, §8.1 and the quick reference), `TROUBLESHOOTING.md` (entry 9 extended, new entry 11) and the version lines in `TUTORIAL.md` and `USECASES.md` now describe v0.6.2. The tutorial also says that `answer` is opaque text, so a pre-stringified JSON answer passes through unchanged and needs a validator.
 - Thanks to the readers who raised these in the comments on [Why except Exception isn't enough](https://dev.to/vedant_brahmbhatt_7be1822/why-except-exception-isnt-enough-6-ways-llm-output-crashed-my-parser-18fc): Eqvero (eqvero on DEV) for duplicate keys, Ansh (fybyte on DEV) for non-finite answers, chenwinny (chenwinny on DEV) for the upfront async validator check, Raju Dandigam (raju_dandigam on DEV) for the boundary-table test, and Syed Fahad (syedfahads on DEV) for the opaque-answer note. S M Tahosin (smtahosin on DEV) helped settle reject over warn for duplicate keys.

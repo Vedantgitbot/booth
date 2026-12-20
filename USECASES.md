@@ -13,7 +13,7 @@ BOOTH can check whether a response:
 
 BOOTH does **not** independently establish that an answer is true. That distinction is important.
 
-This document covers when BOOTH fits and when it does not. For how each function, type, and property works, see the [Tutorial](TUTORIAL.md). This version describes `v0.6.2`.
+This document covers when BOOTH fits and when it does not. For how each function, type, and property works, see the [Tutorial](TUTORIAL.md). This version describes `v0.6.3`.
 
 ---
 
@@ -231,6 +231,8 @@ Your application supplies a comparison function:
 def compare(answer, evidence):
     ...
 ```
+
+Pass `evidence` as a list of strings. Since `v0.6.3` a bare string raises `TypeError`, because a comparator that loops over it would see single characters.
 
 BOOTH turns the comparison result into a structured result. This is useful for:
 

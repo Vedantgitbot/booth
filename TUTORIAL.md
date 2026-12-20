@@ -1,6 +1,6 @@
 # BOOTH Tutorial
 
-A practical guide to BOOTH's public API and how each function, type, property, and method works. This version documents `v0.6.2`.
+A practical guide to BOOTH's public API and how each function, type, property, and method works. This version documents `v0.6.3`.
 
 BOOTH is a lightweight checkpoint layer for LLM outputs. It takes an LLM call, evaluates the returned response for parsing, ambiguity, confidence, and optional application-specific validation, and gives your application a structured `BoothResult`.
 
@@ -383,7 +383,7 @@ result = booth.check(
 - **Same validation.** The returned dictionary follows the rules of a normally parsed response. `answer` and `confidence` are required, `confidence` must be a number in `[0.0, 1.0]` (a boolean is rejected), a `dict` or `list` `answer` is rejected, an empty `answer` is rejected unless the attempt is ambiguous, and `ambiguous` is coerced from a boolean or `"true"`/`"false"`. Extra fields stay available in `result.parsed`.
 - **Same pipeline.** The result feeds the existing validator, retry, confidence, ambiguity, and `BoothResult` handling.
 - **The prompt is unchanged.** BOOTH still appends its output instructions to your prompt (the default JSON ones, unless you pass `suffix=`, §3.9). `parse_fn` changes parsing only.
-- **Parse failures, not call failures.** A parser exception, a `None` result, a non-dict result, or a dictionary that fails validation is reported as a parse failure, and `call_failed` stays `False`.
+- **Parse failures, not call failures.** A parser exception, a `None` result, a non-dict result, or a dictionary that fails validation is reported as a parse failure, and `call_failed` stays `False`. Since `v0.6.3`, a `parse_fn` that returns a coroutine (a synchronous wrapper around an async function, say) is a parse failure too: BOOTH closes the coroutine and records `parse_fn must be synchronous and return a dict, not a coroutine`.
 - **Error messages.** The attempt's `error` reads `parse_fn raised <ExceptionType>: <message>` for an exception, or `parsed response was <type>, expected dict` for a non-dict result.
 - **Retry prompts still talk about JSON.** A failed `parse_fn` result gets the parse-failure retry prompt, whose first sentence refers to "a valid JSON object with the required keys". If that does not suit your provider-native format, use `max_retries=0` and retry in your own code.
 - **No `pre_json_text`.** `attempt.pre_json_text` (§13) is `None` when `parse_fn` is used, because BOOTH did not choose a JSON object.
@@ -510,7 +510,7 @@ This pairs well with a validator. A validator can only check what the model was 
 
 ## 3.10 `max_response_chars`
 
-*Added in `v0.7.0`.*
+*Added in `v0.6.3`.*
 
 `max_response_chars` caps the length of the string `call_fn` returns, before any parsing. It is keyword-only and available on both `check()` and `acheck()`:
 
@@ -527,7 +527,7 @@ An oversized reply is a normal parse failure for that attempt, not an exception:
 - `attempt.parse_ok` is `False`, `attempt.call_failed` stays `False`, and `attempt.error` reads `response exceeded max_response_chars (<limit>): got <n> characters`.
 - Normal retry handling applies. With retries left, the parse-failure retry prompt is used; it does not repeat the oversized reply. With none left, the result is `UNCERTAIN` and `result.method` is `"parse_failure"`.
 - The check runs before the default parser and before `parse_fn`, so neither ever sees an oversized reply.
-- `attempt.raw_text` keeps at most `max_response_chars` characters plus a `... [truncated: reply was <n> characters]` marker, so the guard does not store the full reply on the result or in `to_dict()`. If the reply is only just over the limit, the full reply is kept, because the marker would make the stored copy longer.
+- `attempt.raw_text` keeps at most `max_response_chars` characters plus a `... [truncated: reply was <n> characters]` marker, so the guard does not store the full reply on the result or in `to_dict()`. If the reply is only just over the limit, the full reply is kept, because truncating would not make the stored copy shorter.
 
 ### Why a cap
 
@@ -773,6 +773,17 @@ evidence = [
 BOOTH does not retrieve the evidence itself and does not determine whether it is correct.
 
 An empty evidence sequence is rejected with `status == UNCERTAIN` and `reason == NO_EVIDENCE`.
+
+Pass the evidence as a list (or another collection) of strings. Since `v0.6.3`, a bare `str`, `bytes` or `bytearray` raises `TypeError` immediately, before `compare_fn` runs, because a comparator that loops over it would see single characters, not passages:
+
+```python
+booth.check_with_evidence("45 days", "Refunds within 45 days.", compare_fn)
+# TypeError: evidence must be an iterable of strings, not str. Did you mean to wrap individual strings in a list or tuple?
+
+booth.check_with_evidence("45 days", ["Refunds within 45 days."], compare_fn)   # fine
+```
+
+An empty string is a bare string too, so it raises; before `v0.6.3` it returned `UNCERTAIN` with `NO_EVIDENCE`. An empty list or tuple still returns `NO_EVIDENCE`. The check runs after the `answer` type check and before the empty-answer check, so it also raises when `answer` is empty.
 
 As of `v0.5.5`, one-shot iterables (generators, iterators, `map`, `filter`) are accepted. BOOTH converts them to a list once, before the empty check, and `compare_fn` receives that list. As of `v0.5.6`, the type hint for `evidence` is `Iterable[str]`.
 
@@ -1619,7 +1630,7 @@ The status constants are `ACCEPTED`, `REPAIRED`, `AMBIGUOUS`, `UNCERTAIN`, and `
 
 ---
 
-# 30. Quick Reference (v0.5.2 to v0.6.2)
+# 30. Quick Reference (v0.5.2 to v0.6.3)
 
 ## Functions
 
@@ -1676,19 +1687,22 @@ These arguments raise a clear, specific error at the call site, before any LLM c
 | `validator` | `check()`, `acheck()` | `TypeError` if not callable (v0.5.5) or if `async def` (v0.6.2) |
 | `parse_fn` | `check()`, `acheck()` | `TypeError` if not callable or if `async def` (v0.5.7) |
 | `suffix` | `check()`, `acheck()` | `TypeError` if not `str`; `ValueError` if empty or whitespace-only (v0.6.0) |
-| `max_response_chars` | `check()`, `acheck()` | `TypeError` if not `int`/`None` or if `bool`; `ValueError` if less than 1 (v0.7.0) |
+| `max_response_chars` | `check()`, `acheck()` | `TypeError` if not `int`/`None` or if `bool`; `ValueError` if less than 1 (v0.6.3) |
 | `answer` | `check_with_evidence()` | `TypeError` if not `str`/`None` (v0.4.9) |
+| `evidence` | `check_with_evidence()` | `TypeError` if a bare `str`, `bytes` or `bytearray` (v0.6.3) |
 | `evidence_threshold` | `check_with_evidence()` | `TypeError` if not a real number; `ValueError` if outside `[0.0, 1.0]` |
 
-## New in v0.7.0
+## New in v0.6.3
 
 | Change | Kind | Details |
 | --- | --- | --- |
 | `max_response_chars=` on `check()` / `acheck()` | Added | §3.10 |
 | `DEFAULT_MAX_RESPONSE_CHARS` | Added | §3.10 |
 | The size cap is on by default | Changed | §3.10 |
+| A bare `str`, `bytes` or `bytearray` as evidence raises `TypeError` | Changed | §7.2 |
+| A `parse_fn` that returns a coroutine is a parse failure | Fixed | §3.7 |
 
-A reply longer than the default cap is now a parse failure instead of being parsed. Pass `max_response_chars=None` to keep the previous behaviour.
+A reply longer than the default cap is now a parse failure instead of being parsed. Pass `max_response_chars=None` to keep the previous behaviour. A bare string passed as evidence used to reach your comparator as one string; it now raises, and an empty string no longer returns `NO_EVIDENCE`.
 
 ## New in v0.6.0
 
@@ -1777,6 +1791,7 @@ For evidence:
 ```text
 check_with_evidence()
   │
+  ├── check evidence type    → bare str or bytes? TypeError
   ├── receive answer         → empty/whitespace? reason=EMPTY_ANSWER
   ├── receive evidence       → empty sequence?   reason=NO_EVIDENCE
   ├── call compare_fn        → raised?           reason=COMPARE_FAILED
