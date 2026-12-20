@@ -5,7 +5,7 @@ While BOOTH is below 1.0, a patch release may add a feature or change a default.
 Every behaviour change is listed under "Changed", and a breaking one is marked BREAKING.
 Contributors are credited in the release their work shipped in.
 
-## [Unreleased]
+## [v0.6.3] — 2026-12-20 — response size cap, bare-string evidence and a parse_fn fix
 
 ### Added
 - **`max_response_chars=`** (keyword-only) on `check()` and `acheck()`. A reply longer than the limit is a parse failure for that attempt, not an exception: `attempt.error` names the limit and the actual length, `call_failed` stays `False`, and normal retry handling applies. The check runs before the default parser and before `parse_fn`, so neither sees an oversized reply. `attempt.raw_text` keeps a bounded copy (at most the limit plus a short truncation marker), so `to_dict()` does not retain the full reply either. The default is `DEFAULT_MAX_RESPONSE_CHARS` = 262,144 characters (about 256 KiB of ASCII; the limit counts characters, not bytes); pass `None` to disable it. (#54) Reported by Abdullah Naseer (userxnom on DEV); implemented by @Ronak-jain-afk (#58).
@@ -196,7 +196,8 @@ On GSM8K, Qwen 7B scored 97.5% plain but 35.0% under the JSON-only prompt, and r
 
 - Initial release: `check()` with self-reported confidence and a reconsideration retry.
 
-[Unreleased]: https://github.com/Vedantgitbot/booth/compare/v0.6.2...HEAD
+[Unreleased]: https://github.com/Vedantgitbot/booth/compare/v0.6.3...HEAD
+[v0.6.3]: https://github.com/Vedantgitbot/booth/releases/tag/v0.6.3
 [v0.6.2]: https://github.com/Vedantgitbot/booth/releases/tag/v0.6.2
 [v0.6.1]: https://github.com/Vedantgitbot/booth/releases/tag/v0.6.1
 [v0.6.0]: https://github.com/Vedantgitbot/booth/releases/tag/v0.6.0
