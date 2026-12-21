@@ -242,7 +242,7 @@ result = booth.check(call_llm, "What is the capital of France?", on_attempt=log_
 
 The callback receives `index` (the attempt number, starting at 0) and `attempt` (an `Attempt` object, §13).
 
-For `check()`, `on_attempt` must be synchronous. Passing an asynchronous callback raises `TypeError`. This applies to a plain `async def` function and to an object whose `__call__` is `async def`.
+For `check()`, `on_attempt` must be synchronous, and it must not raise: if `on_attempt` itself raises, that exception propagates and aborts `check()`, even though the model call for that attempt has already been made, so the attempt's result is lost. Catch and handle the callback's own errors (for example, logging failures) inside the callback. Passing an asynchronous callback raises `TypeError`. This applies to a plain `async def` function and to an object whose `__call__` is `async def`.
 
 As of `v0.5.3`, a non-callable `on_attempt` raises `TypeError` immediately in both `check()` and `acheck()`, before any LLM call is made:
 
@@ -410,11 +410,11 @@ When no `parse_fn` is given, BOOTH looks for the JSON object in the model's repl
 
 - **The object can be anywhere.** Prose, reasoning, or code fences before or after it are fine.
 - **Only top-level objects are candidates.** An object nested inside another object (for example under a `"meta"` key) is never used on its own.
-- **The last valid top-level object wins.** If the reply holds a draft object followed by a final one, the final one is used. A later object that is invalid (missing `answer`, bad `confidence`) does not hide an earlier valid one.
+- **The last valid top-level object wins.** That includes an object the model merely repeats: if untrusted text contains a valid JSON object and the model echoes it after its own object, the echoed object is the one used. When the model can repeat untrusted text, do not rely on parsing alone: use `validator=` to check the answer, or verify it with `check_with_evidence()`. If the reply holds a draft object followed by a final one, the final one is used. A later object that is invalid (missing `answer`, bad `confidence`) does not hide an earlier valid one.
 - **The outer object decides.** If the only top-level object is invalid, for example its `answer` is a dict, the attempt is a parse failure and the retry prompt fires. A valid-looking object nested inside it does not rescue it.
 - **Braces in text are harmless.** Text such as `\frac{1}{2}` or `{x}` is not a JSON object and is skipped, and braces inside a JSON string value are ordinary content.
 - **Failures name the last object.** When several objects are invalid, `attempt.error` describes the last one in the reply.
-- **Very deep nesting is a parse failure.** JSON nested deeper than 1024 levels is rejected (since `v0.5.8`).
+- **Very deep nesting is a parse failure.** The guard also counts unclosed `{` characters, not only genuinely nested objects: more than 1,024 unclosed `{` before a valid object (for example about 1,500 stray `{`) is a parse failure ("JSON object nesting exceeds the safe parser limit"), while about 500 stray `{` is fine. JSON nested deeper than 1024 levels is rejected (since `v0.5.8`).
 - **A repeated key is a parse failure.** Since `v0.6.2`, a top-level object that repeats a key (two `confidence` values, say) is rejected with the error `JSON object has duplicate keys: 'confidence'`, instead of silently using the last value. Only the top-level object is checked. A repeated key inside a nested value or a string does not trigger it, and `.parsed` is still a plain dict. A later valid object is still preferred to an earlier one, and an earlier valid object can still be used if the last one is rejected.
 - **A non-finite `answer` is a parse failure.** Since `v0.6.2`, an `answer` of `NaN`, `Infinity`, `-Infinity`, or a number too large for a float (`1e400`) is rejected, instead of being turned into the text `"inf"` or `"nan"`. The string `"inf"` is still ordinary text. A non-finite `confidence` has always been rejected.
 - **The text before the chosen object is kept.** Since `v0.6.0` it is available as `attempt.pre_json_text` (§13).
@@ -707,6 +707,8 @@ result = await booth.acheck(call_llm, "What is the capital of France?", on_attem
 
 BOOTH awaits recognized asynchronous callbacks.
 
+As with `check()` (§3.5), `on_attempt` must not raise: if it does (or an asynchronous callback fails when awaited), that exception propagates and aborts `acheck()`, even though the model call for that attempt has already been made, so the attempt's result is lost. Catch and handle the callback's own errors inside the callback.
+
 ---
 
 # 7. `check_with_evidence()`
@@ -774,7 +776,7 @@ BOOTH does not retrieve the evidence itself and does not determine whether it is
 
 An empty evidence sequence is rejected with `status == UNCERTAIN` and `reason == NO_EVIDENCE`.
 
-Pass the evidence as a list (or another collection) of strings. Since `v0.6.3`, a bare `str`, `bytes` or `bytearray` raises `TypeError` immediately, before `compare_fn` runs, because a comparator that loops over it would see single characters, not passages:
+Pass the evidence as a list (or another collection) of strings. Only the outer type is checked: the elements themselves are not type-checked, so a list such as `[1, None, {...}]` is passed to `compare_fn` exactly as given, and handling non-string elements is `compare_fn`'s responsibility. Since `v0.6.3`, a bare `str`, `bytes` or `bytearray` raises `TypeError` immediately, before `compare_fn` runs, because a comparator that loops over it would see single characters, not passages:
 
 ```python
 booth.check_with_evidence("45 days", "Refunds within 45 days.", compare_fn)
@@ -833,7 +835,7 @@ result.reason == booth.EVIDENCE_DISAGREES
 result.detail == "compare_fn returned False"
 ```
 
-Boolean results are strict pass/fail. This includes `numpy.bool_`. `evidence_threshold` is not applied to boolean results, which is why the `detail` for a boolean `False` does not mention a threshold (as of `v0.5.2`).
+Boolean results are strict pass/fail. When `compare_fn` returns `True`, `result.confidence` is `1.0`; that only means "the comparator said yes", not a calibrated confidence score, so do not read it as certainty or compare it with model-reported confidence values. This includes `numpy.bool_`. `evidence_threshold` is not applied to boolean results, which is why the `detail` for a boolean `False` does not mention a threshold (as of `v0.5.2`).
 
 ---
 
