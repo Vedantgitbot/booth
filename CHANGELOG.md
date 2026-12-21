@@ -8,12 +8,19 @@ Contributors are credited in the release their work shipped in.
 ## [Unreleased]
 
 ### Added
-- Optional keyword-only `comparator=` and `evidence_ids=` arguments on `check_with_evidence()`, plus audit fields `comparator`, `evidence_threshold`, `evidence_ids`, and `evidence_count` on `BoothResult`. `comparator` defaults to `compare_fn.__name__`, `evidence_threshold` records the applied threshold for numeric scores (and `None` on boolean and error paths), and `evidence_ids` rejects bare `str`/`bytes`/`bytearray`, non-string items, and length mismatches before `compare_fn` runs. (#62, #69)
+- **Audit metadata on `check_with_evidence()` results.** New optional keyword-only arguments `comparator=` and `evidence_ids=`, and four new `BoothResult` fields: `comparator`, `evidence_threshold`, `evidence_ids` and `evidence_count`. `comparator` defaults to `compare_fn.__name__` (a lambda records `"<lambda>"`, so pass `comparator=` for a readable name). `evidence_threshold` is the threshold applied to a numeric score, and `None` for a boolean result and on every error path. `evidence_ids` must be a sequence of strings with the same length as the evidence: a bare `str`, `bytes` or `bytearray`, or a non-string item, raises `TypeError`, and a length mismatch raises `ValueError`, both before `compare_fn` runs. Thanks @k9ddo. (#62, #69)
 
 ### Changed
-- `BoothResult.to_dict()` now includes `comparator`, `evidence_threshold`, `evidence_ids`, and `evidence_count`. (#62, #69)
+- `BoothResult.to_dict()` now includes `comparator`, `evidence_threshold`, `evidence_ids` and `evidence_count`. All four are `None` for `check()` and `acheck()` results. (#62, #69)
+- **The parser skips `{` characters that cannot start a JSON object, and stops after 256 failed decode attempts per reply.** A `{` that is not followed by `"` or `}` (after JSON whitespace) is skipped without a decode attempt, and scanning stops after 256 failed `raw_decode` calls. Before, a long unterminated string containing many `{` took seconds to parse, because every `{` cost a failed decode whose price grew with its position in the text. That reply now takes one decode call. A reply with 256 or more failed decode attempts before its real JSON object is now a parse failure instead of a full scan. Thanks @Hiue259. (#65, #67)
 
+### Docs
+- Five behaviours found in a code review of v0.6.3 are now written down: the last valid JSON object wins, including one the model echoes from untrusted text (use `validator=` or `check_with_evidence()` when the model can repeat untrusted text); an exception in `on_attempt` aborts `check()` and `acheck()` after that attempt's model call; evidence elements are not type-checked beyond the outer type and reach `compare_fn` as given; a boolean comparator returning `True` gives `confidence == 1.0`, meaning "the comparator said yes", not a calibrated score; and more than 1,024 unclosed `{` characters fail the nesting guard. TUTORIAL §3.5, §3.8, §6.2, §7.2 and §7.4, and TROUBLESHOOTING entry 14. Thanks @sapeya-dev. (#66, #68)
+- TUTORIAL §7: the audit fields and `evidence_ids`. (#69)
 
+### Tests
+- New `tests/test_failed_decode_cap.py`: counts decode attempts instead of timing them, for the unterminated-string repro (one call), repeated malformed objects (256 calls), the 255 and 256 boundary, the whitespace and empty-object cases of the opener check, and last-valid-object-wins with stray braces. (#67)
+- `tests/test_evidence.py`: two new tests, one for the audit fields (default and explicit `comparator`, threshold, ids, count, `to_dict()`) and one for `evidence_ids` validation on every result path, including generator evidence. (#69)
 
 ## [v0.6.3] — 2026-12-20 — response size cap, bare-string evidence and a parse_fn fix
 
