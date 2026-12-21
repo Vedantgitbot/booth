@@ -7,6 +7,12 @@ Contributors are credited in the release their work shipped in.
 
 ## [Unreleased]
 
+### Added
+- Optional keyword-only `comparator=` and `evidence_ids=` arguments on `check_with_evidence()`, plus audit fields `comparator`, `evidence_threshold`, `evidence_ids`, and `evidence_count` on `BoothResult`. `comparator` defaults to `compare_fn.__name__`, `evidence_threshold` records the applied threshold for numeric scores (and `None` on boolean and error paths), and `evidence_ids` rejects bare `str`/`bytes`/`bytearray`, non-string items, and length mismatches before `compare_fn` runs. (#62, #69)
+
+### Changed
+- `BoothResult.to_dict()` now includes `comparator`, `evidence_threshold`, `evidence_ids`, and `evidence_count`. (#62, #69)
+
 
 
 ## [v0.6.3] — 2026-12-20 — response size cap, bare-string evidence and a parse_fn fix

@@ -754,34 +754,52 @@ def check_with_evidence(
             "Did you mean to wrap individual strings in a list or tuple?"
         )
 
+    recorded_ids: Optional[List[str]] = None
+    if evidence_ids is not None:
+        if isinstance(evidence_ids, (str, bytes, bytearray)):
+            raise TypeError(
+                f"evidence_ids must be a sequence of strings, not {type(evidence_ids).__name__}. "
+                "Did you mean to wrap individual IDs in a list or tuple?"
+            )
+        recorded_ids = list(evidence_ids)
+        if not all(isinstance(item, str) for item in recorded_ids):
+            raise TypeError("evidence_ids must contain only strings")
+
     comparator_name = (
         comparator
         if comparator is not None
         else getattr(compare_fn, "__name__", None)
     )
-    recorded_ids = list(evidence_ids) if evidence_ids is not None else None
 
     if not answer or not answer.strip():
         return BoothResult(
             answer=None, status=UNCERTAIN, confidence=None,
             reason=EMPTY_ANSWER, detail="answer was empty or whitespace-only",
             comparator=comparator_name,
-            evidence_threshold=evidence_threshold,
+            evidence_threshold=None,
             evidence_ids=recorded_ids,
         )
 
     evidence_seq = _materialize_evidence(evidence)
     if _is_empty_evidence(evidence_seq):
+        if recorded_ids is not None and len(recorded_ids) != 0:
+            raise ValueError(
+                f"evidence_ids length ({len(recorded_ids)}) does not match evidence length (0)"
+            )
         return BoothResult(
             answer=answer, status=UNCERTAIN, confidence=None,
             reason=NO_EVIDENCE, detail="evidence sequence was empty",
             comparator=comparator_name,
-            evidence_threshold=evidence_threshold,
+            evidence_threshold=None,
             evidence_ids=recorded_ids,
             evidence_count=0,
         )
 
     evidence_count = len(evidence_seq)
+    if recorded_ids is not None and len(recorded_ids) != evidence_count:
+        raise ValueError(
+            f"evidence_ids length ({len(recorded_ids)}) does not match evidence length ({evidence_count})"
+        )
 
     try:
         raw_result = compare_fn(answer, evidence_seq)
@@ -790,7 +808,7 @@ def check_with_evidence(
             answer=answer, status=UNCERTAIN, confidence=None,
             reason=COMPARE_FAILED, detail=f"{type(e).__name__}: {str(e)[:200]}",
             comparator=comparator_name,
-            evidence_threshold=evidence_threshold,
+            evidence_threshold=None,
             evidence_ids=recorded_ids,
             evidence_count=evidence_count,
         )
@@ -819,7 +837,7 @@ def check_with_evidence(
                 reason=INVALID_SCORE,
                 detail=f"compare_fn returned a non-numeric value: {raw_result!r}",
                 comparator=comparator_name,
-                evidence_threshold=evidence_threshold,
+                evidence_threshold=None,
                 evidence_ids=recorded_ids,
                 evidence_count=evidence_count,
             )
@@ -829,7 +847,7 @@ def check_with_evidence(
                 reason=INVALID_SCORE,
                 detail=f"compare_fn returned {score}, outside the [0.0, 1.0] range",
                 comparator=comparator_name,
-                evidence_threshold=evidence_threshold,
+                evidence_threshold=None,
                 evidence_ids=recorded_ids,
                 evidence_count=evidence_count,
             )
