@@ -7,9 +7,7 @@ Contributors are credited in the release their work shipped in.
 
 ## [Unreleased]
 
-### Docs
 
-- Documented five behaviours from the v0.6.3 code review (#66): the last valid JSON object wins, including an object echoed from untrusted text (use `validator=` or `check_with_evidence()` when the model can repeat untrusted text); an exception in `on_attempt` aborts `check()`/`acheck()` after that attempt's model call; evidence elements are not type-checked beyond the outer type and are passed to `compare_fn` as given; a boolean comparator returning `True` gives `confidence == 1.0`, meaning "the comparator said yes", not a calibrated score; and more than 1,024 unclosed `{` characters fail the nesting guard.
 
 ## [v0.6.3] — 2026-12-20 — response size cap, bare-string evidence and a parse_fn fix
 

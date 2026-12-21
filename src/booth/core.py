@@ -39,6 +39,10 @@ DEFAULT_MAX_RETRIES = 1
 # Replies longer than this are rejected before parsing. None disables the cap.
 DEFAULT_MAX_RESPONSE_CHARS = 262_144
 
+# Stop scanning after this many failed JSON raw_decode attempts on a single reply,
+# preventing O(n^2) JSONDecodeError overhead on inputs with many stray '{'.
+_MAX_FAILED_DECODE_ATTEMPTS = 256
+
 # The default output instructions. Byte-identical to the 0.5.x text.
 DEFAULT_SUFFIX = """
 
@@ -294,6 +298,15 @@ def _build_validation_failure_prompt(
     )
 
 
+def _looks_like_json_object_start(text: str, idx: int) -> bool:
+    """True when '{' at idx is followed (after JSON whitespace) by '"' or '}'."""
+    n = len(text)
+    j = idx + 1
+    while j < n and text[j] in " \t\n\r":
+        j += 1
+    return j < n and text[j] in '"}'
+
+
 def _iter_top_level_candidates(
     text: str,
 ) -> Iterator[Tuple[dict, int, Tuple[str, ...]]]:
@@ -318,12 +331,19 @@ def _iter_top_level_candidates(
         return result
 
     decoder = json.JSONDecoder(object_pairs_hook=collect)
+    failed_attempts = 0
     idx = text.find("{")
     while idx != -1:
+        if not _looks_like_json_object_start(text, idx):
+            idx = text.find("{", idx + 1)
+            continue
         duplicates_by_id.clear()
         try:
             obj, end = decoder.raw_decode(text, idx)
         except (ValueError, OverflowError, RecursionError):
+            failed_attempts += 1
+            if failed_attempts >= _MAX_FAILED_DECODE_ATTEMPTS:
+                break
             idx = text.find("{", idx + 1)
             continue
         if isinstance(obj, dict):
