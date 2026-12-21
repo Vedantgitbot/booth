@@ -5,6 +5,11 @@ While BOOTH is below 1.0, a patch release may add a feature or change a default.
 Every behaviour change is listed under "Changed", and a breaking one is marked BREAKING.
 Contributors are credited in the release their work shipped in.
 
+## [Unreleased]
+
+### Changed
+- **Skip non-object `{` openers and cap failed JSON decode attempts per reply.** `_iter_top_level_candidates()` now skips `{` characters that cannot start a JSON object (not followed by `"` or `}` after JSON whitespace) and stops scanning after 256 failed `raw_decode` attempts on a single reply, preventing quadratic parse times on long unterminated strings or repeated malformed objects. A reply with 256 or more malformed `{"...` / `{}` openers before its real JSON object now results in a parse failure instead of scanning every opener. (#65)
+
 ## [v0.6.3] — 2026-12-20 — response size cap, bare-string evidence and a parse_fn fix
 
 ### Added
