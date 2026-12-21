@@ -31,6 +31,7 @@ The runs behind these entries used BOOTH 0.4.9 to 0.5.4. Entries 1, 3 and 4 were
 12. [`check_with_evidence()` raises `TypeError` for a bare string as evidence](#12-check_with_evidence-raises-typeerror-for-a-bare-string-as-evidence)
 
 13. [A long reply is rejected for exceeding `max_response_chars`](#13-a-long-reply-is-rejected-for-exceeding-max_response_chars)
+14. [The last valid JSON object wins, including echoed untrusted text](#14-the-last-valid-json-object-wins-including-echoed-untrusted-text)
 
 ---
 
@@ -246,3 +247,15 @@ To write your own, pass any non-empty string. It replaces the whole default inst
 **What to do.** Check the output-token limit in your own `call_fn`. If very long replies are legitimate, raise the cap, for example `max_response_chars=1_000_000`, or pass `None` to restore the earlier behaviour. The cap limits input size, not parse time (Tutorial §3.10). `attempt.raw_text` holds only a truncated copy of the reply.
 
 **Seen in:** issue [#54](https://github.com/Vedantgitbot/booth/issues/54).
+
+---
+
+## 14. The last valid JSON object wins, including echoed untrusted text
+
+**Symptom.** The answer BOOTH returns is not the object the model produced for itself, but a JSON object that appeared in text the model was given (for example a retrieved passage, a tool result or user input) and repeated in its reply.
+
+**Cause.** With the default parser, the last valid top-level JSON object in the reply is the one used (Tutorial §3.8). If untrusted text contains a valid JSON object and the model echoes it after its own object, the echoed object wins. Parsing alone does not check where the object came from.
+
+**What to do.** When the model can repeat untrusted text, do not rely on parsing alone: use `validator=` to check the answer, or verify it against evidence with `check_with_evidence()`.
+
+**Seen in:** issue [#66](https://github.com/Vedantgitbot/booth/issues/66).
