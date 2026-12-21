@@ -160,6 +160,10 @@ class BoothResult:
     parsed: Optional[dict] = None
     reason: Optional[str] = None
     detail: Optional[str] = None
+    comparator: Optional[str] = None
+    evidence_threshold: Optional[float] = None
+    evidence_ids: Optional[List[str]] = None
+    evidence_count: Optional[int] = None
 
     @property
     def n_attempts(self) -> int:
@@ -231,6 +235,10 @@ class BoothResult:
             "reason": self.reason,
             "detail": self.detail,
             "checker_failed": self.checker_failed,
+            "comparator": self.comparator,
+            "evidence_threshold": self.evidence_threshold,
+            "evidence_ids": self.evidence_ids,
+            "evidence_count": self.evidence_count,
         }
 
 
@@ -731,6 +739,9 @@ def check_with_evidence(
     evidence: Iterable[str],
     compare_fn: CompareFn,
     evidence_threshold: float = DEFAULT_THRESHOLD,
+    *,
+    comparator: Optional[str] = None,
+    evidence_ids: Optional[Sequence[str]] = None,
 ) -> BoothResult:
     _validate_evidence_args(evidence_threshold)
 
@@ -743,10 +754,20 @@ def check_with_evidence(
             "Did you mean to wrap individual strings in a list or tuple?"
         )
 
+    comparator_name = (
+        comparator
+        if comparator is not None
+        else getattr(compare_fn, "__name__", None)
+    )
+    recorded_ids = list(evidence_ids) if evidence_ids is not None else None
+
     if not answer or not answer.strip():
         return BoothResult(
             answer=None, status=UNCERTAIN, confidence=None,
             reason=EMPTY_ANSWER, detail="answer was empty or whitespace-only",
+            comparator=comparator_name,
+            evidence_threshold=evidence_threshold,
+            evidence_ids=recorded_ids,
         )
 
     evidence_seq = _materialize_evidence(evidence)
@@ -754,7 +775,13 @@ def check_with_evidence(
         return BoothResult(
             answer=answer, status=UNCERTAIN, confidence=None,
             reason=NO_EVIDENCE, detail="evidence sequence was empty",
+            comparator=comparator_name,
+            evidence_threshold=evidence_threshold,
+            evidence_ids=recorded_ids,
+            evidence_count=0,
         )
+
+    evidence_count = len(evidence_seq)
 
     try:
         raw_result = compare_fn(answer, evidence_seq)
@@ -762,6 +789,10 @@ def check_with_evidence(
         return BoothResult(
             answer=answer, status=UNCERTAIN, confidence=None,
             reason=COMPARE_FAILED, detail=f"{type(e).__name__}: {str(e)[:200]}",
+            comparator=comparator_name,
+            evidence_threshold=evidence_threshold,
+            evidence_ids=recorded_ids,
+            evidence_count=evidence_count,
         )
 
     # An async compare_fn just hands back a coroutine instead of raising.
@@ -778,6 +809,7 @@ def check_with_evidence(
         passed = bool(raw_result)
         score = 1.0 if passed else 0.0
         block_detail = None if passed else "compare_fn returned False"
+        applied_threshold: Optional[float] = None
     else:
         try:
             score = float(raw_result)
@@ -786,13 +818,22 @@ def check_with_evidence(
                 answer=answer, status=UNCERTAIN, confidence=None,
                 reason=INVALID_SCORE,
                 detail=f"compare_fn returned a non-numeric value: {raw_result!r}",
+                comparator=comparator_name,
+                evidence_threshold=evidence_threshold,
+                evidence_ids=recorded_ids,
+                evidence_count=evidence_count,
             )
         if not 0.0 <= score <= 1.0:
             return BoothResult(
                 answer=answer, status=UNCERTAIN, confidence=None,
                 reason=INVALID_SCORE,
                 detail=f"compare_fn returned {score}, outside the [0.0, 1.0] range",
+                comparator=comparator_name,
+                evidence_threshold=evidence_threshold,
+                evidence_ids=recorded_ids,
+                evidence_count=evidence_count,
             )
+        applied_threshold = evidence_threshold
         passed = score >= evidence_threshold
         block_detail = (
             None if passed
@@ -807,6 +848,10 @@ def check_with_evidence(
         evidence_agreement=score,
         reason=None if passed else EVIDENCE_DISAGREES,
         detail=block_detail,
+        comparator=comparator_name,
+        evidence_threshold=applied_threshold,
+        evidence_ids=recorded_ids,
+        evidence_count=evidence_count,
     )
 
 

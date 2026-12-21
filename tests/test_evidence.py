@@ -246,6 +246,43 @@ def test_threshold_and_evidence_threshold_are_independent():
     print("PASS: evidence_threshold independently controls pass/fail for the same score")
 
 
+def test_result_records_comparator_threshold_and_evidence_metadata():
+    def my_scorer(answer, evidence):
+        return 0.85
+
+    r = bth.check_with_evidence(
+        "Paris",
+        ["Paris is the capital.", "France's capital is Paris."],
+        compare_fn=my_scorer,
+        evidence_threshold=0.75,
+        evidence_ids=["doc-1", "doc-2"],
+    )
+    assert r.status == bth.ACCEPTED
+    assert r.comparator == "my_scorer"
+    assert r.evidence_threshold == 0.75
+    assert r.evidence_ids == ["doc-1", "doc-2"]
+    assert r.evidence_count == 2
+    d = r.to_dict()
+    assert d["comparator"] == "my_scorer"
+    assert d["evidence_threshold"] == 0.75
+    assert d["evidence_ids"] == ["doc-1", "doc-2"]
+    assert d["evidence_count"] == 2
+
+    # Explicit comparator label overrides __name__
+    r2 = bth.check_with_evidence(
+        "Paris",
+        ["Paris is the capital."],
+        compare_fn=lambda a, e: True,
+        comparator="nli-deberta-v3",
+    )
+    assert r2.status == bth.ACCEPTED
+    assert r2.comparator == "nli-deberta-v3"
+    assert r2.evidence_threshold is None
+    assert r2.evidence_ids is None
+    assert r2.evidence_count == 1
+    assert r2.to_dict()["comparator"] == "nli-deberta-v3"
+
+
 if __name__ == "__main__":
     test_accepted_float_above_threshold()
     test_blocked_float_below_threshold()
@@ -261,4 +298,5 @@ if __name__ == "__main__":
     test_invalid_evidence_threshold_raises()
     test_result_fields_are_path_b_defaults()
     test_threshold_and_evidence_threshold_are_independent()
+    test_result_records_comparator_threshold_and_evidence_metadata()
     print("\nAll check_with_evidence smoke tests passed.")
