@@ -246,6 +246,121 @@ def test_threshold_and_evidence_threshold_are_independent():
     print("PASS: evidence_threshold independently controls pass/fail for the same score")
 
 
+def test_result_records_comparator_threshold_and_evidence_metadata():
+    def my_scorer(answer, evidence):
+        return 0.85
+
+    r = bth.check_with_evidence(
+        "Paris",
+        ["Paris is the capital.", "France's capital is Paris."],
+        compare_fn=my_scorer,
+        evidence_threshold=0.75,
+        evidence_ids=["doc-1", "doc-2"],
+    )
+    assert r.status == bth.ACCEPTED
+    assert r.comparator == "my_scorer"
+    assert r.evidence_threshold == 0.75
+    assert r.evidence_ids == ["doc-1", "doc-2"]
+    assert r.evidence_count == 2
+    d = r.to_dict()
+    assert d["comparator"] == "my_scorer"
+    assert d["evidence_threshold"] == 0.75
+    assert d["evidence_ids"] == ["doc-1", "doc-2"]
+    assert d["evidence_count"] == 2
+
+    # Explicit comparator label overrides __name__
+    r2 = bth.check_with_evidence(
+        "Paris",
+        ["Paris is the capital."],
+        compare_fn=lambda a, e: True,
+        comparator="nli-deberta-v3",
+    )
+    assert r2.status == bth.ACCEPTED
+    assert r2.comparator == "nli-deberta-v3"
+    assert r2.evidence_threshold is None
+    assert r2.evidence_ids is None
+    assert r2.evidence_count == 1
+    assert r2.to_dict()["comparator"] == "nli-deberta-v3"
+
+
+def test_evidence_ids_validation_and_all_paths():
+    import pytest
+
+    # Bare str/bytes/bytearray rejected with TypeError
+    for bad in ("doc-1", b"doc-1", bytearray(b"doc-1")):
+        with pytest.raises(TypeError, match="evidence_ids"):
+            bth.check_with_evidence("Paris", ["Paris"], lambda a, e: 1.0, evidence_ids=bad)
+
+    # Non-string items rejected with TypeError
+    with pytest.raises(TypeError, match="only strings"):
+        bth.check_with_evidence("Paris", ["Paris"], lambda a, e: 1.0, evidence_ids=[123])  # type: ignore[list-item]
+
+    # Length mismatch raises ValueError before compare_fn runs
+    called = False
+
+    def spy(answer, evidence):
+        nonlocal called
+        called = True
+        return 1.0
+
+    with pytest.raises(ValueError, match="length"):
+        bth.check_with_evidence("Paris", ["a", "b"], spy, evidence_ids=["doc-1"])
+    assert not called
+
+    # Generator evidence works and counts materialized length
+    gen_res = bth.check_with_evidence(
+        "Paris",
+        (s for s in ("Paris is the capital.", "France.")),
+        spy,
+        evidence_ids=["g1", "g2"],
+    )
+    assert gen_res.evidence_count == 2
+    assert gen_res.evidence_ids == ["g1", "g2"]
+    assert gen_res.comparator == "spy"
+    assert gen_res.evidence_threshold == 0.7
+
+    # Error paths record metadata with evidence_threshold=None
+    empty_ans = bth.check_with_evidence("   ", ["a"], spy, evidence_ids=["d1"])
+    assert empty_ans.reason == bth.EMPTY_ANSWER
+    assert empty_ans.evidence_threshold is None
+    assert empty_ans.comparator == "spy"
+    assert empty_ans.evidence_ids == ["d1"]
+
+    no_ev = bth.check_with_evidence("Paris", [], spy, evidence_ids=[])
+    assert no_ev.reason == bth.NO_EVIDENCE
+    assert no_ev.evidence_threshold is None
+    assert no_ev.evidence_count == 0
+    assert no_ev.evidence_ids == []
+
+    def boom(answer, evidence):
+        raise RuntimeError("scorer down")
+
+    comp_fail = bth.check_with_evidence("Paris", ["a"], boom, evidence_ids=["d1"])
+    assert comp_fail.reason == bth.COMPARE_FAILED
+    assert comp_fail.evidence_threshold is None
+    assert comp_fail.comparator == "boom"
+    assert comp_fail.evidence_count == 1
+    assert comp_fail.evidence_ids == ["d1"]
+
+    inv_score = bth.check_with_evidence("Paris", ["a"], lambda a, e: 1.5, evidence_ids=["d1"])
+    assert inv_score.reason == bth.INVALID_SCORE
+    assert inv_score.evidence_threshold is None
+    assert inv_score.evidence_count == 1
+
+    blocked = bth.check_with_evidence("Paris", ["a"], lambda a, e: 0.2, evidence_threshold=0.8, evidence_ids=["d1"])
+    assert blocked.status == bth.BLOCKED
+    assert blocked.evidence_threshold == 0.8
+    assert blocked.evidence_count == 1
+    assert blocked.evidence_ids == ["d1"]
+
+    # Async compare_fn still raises TypeError (never returns BoothResult)
+    async def async_cmp(answer, evidence):
+        return 1.0
+
+    with pytest.raises(TypeError, match="synchronous"):
+        bth.check_with_evidence("Paris", ["a"], async_cmp, evidence_ids=["d1"])
+
+
 if __name__ == "__main__":
     test_accepted_float_above_threshold()
     test_blocked_float_below_threshold()
@@ -261,4 +376,6 @@ if __name__ == "__main__":
     test_invalid_evidence_threshold_raises()
     test_result_fields_are_path_b_defaults()
     test_threshold_and_evidence_threshold_are_independent()
+    test_result_records_comparator_threshold_and_evidence_metadata()
+    test_evidence_ids_validation_and_all_paths()
     print("\nAll check_with_evidence smoke tests passed.")

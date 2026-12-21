@@ -876,6 +876,8 @@ booth.check_with_evidence(answer, evidence, compare_fn, evidence_threshold="0.8"
 
 The comparison score or boolean result is available through `result.evidence_agreement`. A boolean `True` is `1.0` and a boolean `False` is `0.0`. For `check()` and `acheck()` results this field is `None`.
 
+To record audit metadata on each `check_with_evidence()` result, pass optional keyword-only `comparator=` (defaults to `compare_fn.__name__`) and `evidence_ids=` (must be a sequence of `str` matching the materialized `evidence` length; bare `str`/`bytes`/`bytearray` raise `TypeError`). `BoothResult` and `to_dict()` include `comparator`, `evidence_threshold` (the applied threshold for numeric scores, `None` for booleans and error paths), `evidence_ids`, and `evidence_count`.
+
 ---
 
 ## 7.7 What `check_with_evidence()` does not do
