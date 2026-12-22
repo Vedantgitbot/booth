@@ -316,13 +316,14 @@ def _looks_like_json_object_start(text: str, idx: int) -> bool:
 
 
 def _iter_top_level_candidates(
-    text: str,
+    text: str, scan_state: Optional[Dict[str, bool]] = None
 ) -> Iterator[Tuple[dict, int, Tuple[str, ...]]]:
     """Yield (object, start_index, duplicate_keys) for each top-level JSON object.
 
     Nested objects are skipped. Duplicate keys are noted by a pairs hook, not
     raised, because the scan loop treats a ValueError as "no object here".
-    Only the top-level object's duplicates are reported.
+    Only the top-level object's duplicates are reported. When the failed-decode
+    cap stops the scan, ``scan_state["decode_cap_reached"]`` is set to True.
     """
     duplicates_by_id: Dict[int, Tuple[dict, Tuple[str, ...]]] = {}
 
@@ -351,6 +352,8 @@ def _iter_top_level_candidates(
         except (ValueError, OverflowError, RecursionError):
             failed_attempts += 1
             if failed_attempts >= _MAX_FAILED_DECODE_ATTEMPTS:
+                if scan_state is not None:
+                    scan_state["decode_cap_reached"] = True
                 break
             idx = text.find("{", idx + 1)
             continue
@@ -511,7 +514,9 @@ def _parse_response(raw_text: str) -> Attempt:
     # If none is valid, the error describes the last one. An object with a repeated
     # key is invalid, so an earlier valid object can still be chosen.
     last_reason: Optional[str] = None
-    for obj, start, duplicate_keys in reversed(list(_iter_top_level_candidates(raw_text))):
+    scan_state: Dict[str, bool] = {}
+    candidates = list(_iter_top_level_candidates(raw_text, scan_state))
+    for obj, start, duplicate_keys in reversed(candidates):
         attempt, error = _attempt_from_parsed(obj, raw_text, duplicate_keys)
         if attempt is not None:
             attempt.pre_json_text = raw_text[:start].strip()
@@ -519,6 +524,13 @@ def _parse_response(raw_text: str) -> Attempt:
         if last_reason is None:
             last_reason = error
 
+    if scan_state.get("decode_cap_reached"):
+        # The scan stopped early, so say so instead of describing only the
+        # objects it reached: a valid object may sit past the cap.
+        last_reason = (
+            f"JSON scan stopped after {_MAX_FAILED_DECODE_ATTEMPTS} "
+            "failed decode attempts"
+        )
     if last_reason is None:
         last_reason = (
             "no candidate contained a valid JSON object"
