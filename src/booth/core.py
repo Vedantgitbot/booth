@@ -777,6 +777,9 @@ def check_with_evidence(
         if not all(isinstance(item, str) for item in recorded_ids):
             raise TypeError("evidence_ids must contain only strings")
 
+    if comparator is not None and not isinstance(comparator, str):
+        raise TypeError(f"comparator must be a str or None, got {type(comparator).__name__}")
+
     comparator_name = (
         comparator
         if comparator is not None
@@ -784,6 +787,12 @@ def check_with_evidence(
     )
 
     if not answer or not answer.strip():
+        if recorded_ids is not None:
+            evidence_seq = _materialize_evidence(evidence)
+            if len(recorded_ids) != len(evidence_seq):
+                raise ValueError(
+                    f"evidence_ids length ({len(recorded_ids)}) does not match evidence length ({len(evidence_seq)})"
+                )
         return BoothResult(
             answer=None, status=UNCERTAIN, confidence=None,
             reason=EMPTY_ANSWER, detail="answer was empty or whitespace-only",
