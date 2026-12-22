@@ -418,6 +418,7 @@ When no `parse_fn` is given, BOOTH looks for the JSON object in the model's repl
 - **A repeated key is a parse failure.** Since `v0.6.2`, a top-level object that repeats a key (two `confidence` values, say) is rejected with the error `JSON object has duplicate keys: 'confidence'`, instead of silently using the last value. Only the top-level object is checked. A repeated key inside a nested value or a string does not trigger it, and `.parsed` is still a plain dict. A later valid object is still preferred to an earlier one, and an earlier valid object can still be used if the last one is rejected.
 - **A non-finite `answer` is a parse failure.** Since `v0.6.2`, an `answer` of `NaN`, `Infinity`, `-Infinity`, or a number too large for a float (`1e400`) is rejected, instead of being turned into the text `"inf"` or `"nan"`. The string `"inf"` is still ordinary text. A non-finite `confidence` has always been rejected.
 - **The text before the chosen object is kept.** Since `v0.6.0` it is available as `attempt.pre_json_text` (§13).
+- **The scan stops after 256 failed JSON decode attempts.** If no valid object was found before the cap is reached, `attempt.error` reports `"JSON scan stopped after 256 failed decode attempts"` so it is distinct from a normal missing-JSON parse failure.
 
 Before `v0.5.9` the first valid object was used, and a nested object could be picked instead of its invalid parent.
 

@@ -78,6 +78,19 @@ def test_failed_decode_cap_exact_boundary(monkeypatch):
     assert r_at.status == booth.UNCERTAIN
     assert r_at.method == "parse_failure"
     assert get_calls_at() == _MAX_FAILED_DECODE_ATTEMPTS
+    assert r_at.attempts[0].error == (
+        f"JSON scan stopped after {_MAX_FAILED_DECODE_ATTEMPTS} failed decode attempts"
+    )
+
+    # Below the cap with no valid JSON object: keeps the standard parse error.
+    get_calls_normal = _count_raw_decodes(monkeypatch)
+    r_normal = booth.check(
+        lambda prompt: '{"x":!' * (_MAX_FAILED_DECODE_ATTEMPTS - 1), "q", max_retries=0
+    )
+    assert r_normal.status == booth.UNCERTAIN
+    assert r_normal.method == "parse_failure"
+    assert get_calls_normal() == _MAX_FAILED_DECODE_ATTEMPTS - 1
+    assert r_normal.attempts[0].error == "no candidate contained a valid JSON object"
 
 
 def test_looks_like_json_object_start_handles_whitespace_and_empty_object():

@@ -317,6 +317,8 @@ def _looks_like_json_object_start(text: str, idx: int) -> bool:
 
 def _iter_top_level_candidates(
     text: str,
+    *,
+    _cap_state: Optional[List[bool]] = None,
 ) -> Iterator[Tuple[dict, int, Tuple[str, ...]]]:
     """Yield (object, start_index, duplicate_keys) for each top-level JSON object.
 
@@ -351,6 +353,8 @@ def _iter_top_level_candidates(
         except (ValueError, OverflowError, RecursionError):
             failed_attempts += 1
             if failed_attempts >= _MAX_FAILED_DECODE_ATTEMPTS:
+                if _cap_state is not None:
+                    _cap_state.append(True)
                 break
             idx = text.find("{", idx + 1)
             continue
@@ -510,8 +514,11 @@ def _parse_response(raw_text: str) -> Attempt:
     # The last valid top-level object wins; nested ones are never candidates.
     # If none is valid, the error describes the last one. An object with a repeated
     # key is invalid, so an earlier valid object can still be chosen.
+    cap_state: List[bool] = []
     last_reason: Optional[str] = None
-    for obj, start, duplicate_keys in reversed(list(_iter_top_level_candidates(raw_text))):
+    for obj, start, duplicate_keys in reversed(
+        list(_iter_top_level_candidates(raw_text, _cap_state=cap_state))
+    ):
         attempt, error = _attempt_from_parsed(obj, raw_text, duplicate_keys)
         if attempt is not None:
             attempt.pre_json_text = raw_text[:start].strip()
@@ -520,11 +527,16 @@ def _parse_response(raw_text: str) -> Attempt:
             last_reason = error
 
     if last_reason is None:
-        last_reason = (
-            "no candidate contained a valid JSON object"
-            if raw_text.strip()
-            else "no JSON object could be extracted from the response"
-        )
+        if cap_state:
+            last_reason = (
+                f"JSON scan stopped after {_MAX_FAILED_DECODE_ATTEMPTS} failed decode attempts"
+            )
+        else:
+            last_reason = (
+                "no candidate contained a valid JSON object"
+                if raw_text.strip()
+                else "no JSON object could be extracted from the response"
+            )
     return _failed_parse_attempt(raw_text, last_reason)
 
 
