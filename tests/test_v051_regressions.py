@@ -252,7 +252,7 @@ def test_check_uncertain_result_defaults_new_diagnostic_fields_to_none_and_false
 
     assert r.status == booth.UNCERTAIN
     assert r.reason is None
-    assert r.detail is None
+    assert r.detail == r.attempts[-1].error  # #82: UNCERTAIN carries the failure
     assert r.checker_failed is False
 
 
@@ -276,7 +276,7 @@ def test_acheck_uncertain_result_defaults_new_diagnostic_fields_to_none_and_fals
 
     assert r.status == booth.UNCERTAIN
     assert r.reason is None
-    assert r.detail is None
+    assert r.detail == r.attempts[-1].error  # #82: UNCERTAIN carries the failure
     assert r.checker_failed is False
 
 

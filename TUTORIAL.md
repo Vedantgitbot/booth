@@ -735,7 +735,7 @@ result = booth.check_with_evidence(
 )
 ```
 
-As of `v0.5.1`, every non-`ACCEPTED` result also carries a specific `reason` code and a human-readable `detail` string (§7.8). `check()` and `acheck()` results always have `reason` and `detail` set to `None`.
+As of `v0.5.1`, every non-`ACCEPTED` result also carries a specific `reason` code and a human-readable `detail` string (§7.8). `check()` and `acheck()` results always have `reason` set to `None`, since the reason codes belong to `check_with_evidence()`; an `UNCERTAIN` result from `check()` or `acheck()` carries the final attempt's failure in `detail` instead (the parse or call error, the validator's message, or the confidence that fell below the threshold), so there is no need to inspect `result.attempts[-1]` to find out why.
 
 ---
 

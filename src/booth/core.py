@@ -636,7 +636,31 @@ def _next_prompt(
     return _build_retry_prompt(original_prompt, attempt, suffix)
 
 
-def _finalize_uncertain(attempts: List[Attempt]) -> BoothResult:
+def _uncertain_detail(attempts: List[Attempt], threshold: float) -> Optional[str]:
+    """Why the final attempt left the result UNCERTAIN, for BoothResult.detail.
+
+    reason stays None on check()/acheck() results: the reason codes belong to
+    check_with_evidence(). detail carries the diagnostic instead, so callers
+    do not have to dig through attempts to find the failure.
+    """
+    if not attempts:
+        return None
+    last = attempts[-1]
+    if last.error:
+        return last.error
+    if last.validation_error:
+        return last.validation_error
+    if last.parse_ok and last.confidence is not None and last.confidence < threshold:
+        return f"confidence {last.confidence} below threshold {threshold}"
+    for attempt in reversed(attempts):
+        if attempt.error:
+            return attempt.error
+        if attempt.validation_error:
+            return attempt.validation_error
+    return None
+
+
+def _finalize_uncertain(attempts: List[Attempt], threshold: float) -> BoothResult:
     last_ok = next((a for a in reversed(attempts) if a.parse_ok), None)
     return BoothResult(
         answer=last_ok.answer if last_ok else None,
@@ -644,6 +668,7 @@ def _finalize_uncertain(attempts: List[Attempt]) -> BoothResult:
         confidence=last_ok.confidence if last_ok else None,
         attempts=attempts,
         parsed=last_ok.parsed if last_ok else None,
+        detail=_uncertain_detail(attempts, threshold),
     )
 
 
@@ -1015,7 +1040,7 @@ def check(
 
         current_prompt = _next_prompt(prompt, attempt, active_suffix)
 
-    return _finalize_uncertain(attempts)
+    return _finalize_uncertain(attempts, threshold)
 
 
 async def acheck(
@@ -1080,4 +1105,4 @@ async def acheck(
 
         current_prompt = _next_prompt(prompt, attempt, active_suffix)
 
-    return _finalize_uncertain(attempts)
+    return _finalize_uncertain(attempts, threshold)
