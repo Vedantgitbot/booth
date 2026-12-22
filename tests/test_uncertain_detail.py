@@ -71,3 +71,31 @@ def test_accepted_result_detail_stays_none():
     assert result.status == booth.ACCEPTED
     assert result.detail is None
     assert result.reason is None
+
+
+def test_empty_call_error_detail_falls_back_to_raw_text():
+    def boom(prompt):
+        raise TimeoutError()
+
+    result = booth.check(boom, "q", max_retries=0)
+
+    assert result.status == booth.UNCERTAIN
+    assert result.attempts[-1].error == ""
+    assert result.detail == result.attempts[-1].raw_text
+    assert result.detail
+
+
+def test_bad_reply_then_empty_timeout_detail_is_the_timeout():
+    calls = iter(["not json"])
+
+    def flaky(prompt):
+        try:
+            return next(calls)
+        except StopIteration:
+            raise TimeoutError()
+
+    result = booth.check(flaky, "q", max_retries=1)
+
+    assert result.status == booth.UNCERTAIN
+    assert result.detail == result.attempts[-1].raw_text
+    assert result.detail != result.attempts[0].error

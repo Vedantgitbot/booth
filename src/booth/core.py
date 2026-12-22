@@ -646,17 +646,16 @@ def _uncertain_detail(attempts: List[Attempt], threshold: float) -> Optional[str
     if not attempts:
         return None
     last = attempts[-1]
+    if last.call_failed:
+        # An exception with an empty message leaves error == ""; raw_text
+        # still names the exception type.
+        return last.error or last.raw_text
     if last.error:
         return last.error
     if last.validation_error:
         return last.validation_error
     if last.parse_ok and last.confidence is not None and last.confidence < threshold:
         return f"confidence {last.confidence} below threshold {threshold}"
-    for attempt in reversed(attempts):
-        if attempt.error:
-            return attempt.error
-        if attempt.validation_error:
-            return attempt.validation_error
     return None
 
 
