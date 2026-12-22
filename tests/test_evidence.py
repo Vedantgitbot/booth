@@ -419,6 +419,32 @@ def test_comparator_type_check_defaults_and_empty_answer_evidence_ids():
         assert r.reason == bth.EMPTY_ANSWER, r.reason
 
 
+def test_non_empty_answer_rejects_non_collection_evidence():
+    import pytest
+
+    called = False
+
+    def compare(answer, evidence):
+        nonlocal called
+        called = True
+        return 1.0
+
+    for bad_evidence in (5, True, object()):
+        type_name = type(bad_evidence).__name__
+        with pytest.raises(
+            TypeError,
+            match=rf"evidence must be an iterable of strings, not {type_name}",
+        ):
+            bth.check_with_evidence("Paris", bad_evidence, compare)  # type: ignore[arg-type]
+    assert called is False
+
+    # None with a non-empty answer still returns NO_EVIDENCE.
+    none_res = bth.check_with_evidence("Paris", None, compare)  # type: ignore[arg-type]
+    assert none_res.status == bth.UNCERTAIN
+    assert none_res.reason == bth.NO_EVIDENCE
+    assert called is False
+
+
 if __name__ == "__main__":
     test_accepted_float_above_threshold()
     test_blocked_float_below_threshold()
@@ -437,4 +463,5 @@ if __name__ == "__main__":
     test_result_records_comparator_threshold_and_evidence_metadata()
     test_evidence_ids_validation_and_all_paths()
     test_comparator_type_check_defaults_and_empty_answer_evidence_ids()
+    test_non_empty_answer_rejects_non_collection_evidence()
     print("\nAll check_with_evidence smoke tests passed.")
