@@ -2,7 +2,7 @@
 
 Known gotchas collected from real integration runs in `examples/`. Each entry follows the same shape: **symptom → cause → what to do**, with a link to where it was observed.
 
-The runs behind these entries used BOOTH 0.4.9 to 0.5.4. Entries 1, 3 and 4 were updated for v0.5.4, which added `call_failed`; entry 9 describes v0.5.5 and was extended for v0.6.2, entry 11 describes v0.6.2, and entries 12 and 13 describe v0.6.3. Entry 10 comes from the benchmark in issues #32 and #33 (BOOTH 0.5.8, with the parser change from 0.5.9) and was rewritten for v0.6.0, which added `suffix=`. If a later release changes behavior, the [CHANGELOG](CHANGELOG.md) is the source of truth.
+The runs behind these entries used BOOTH 0.4.9 to 0.5.4. Entries 1, 3 and 4 were updated for v0.5.4, which added `call_failed`; entry 9 describes v0.5.5 and was extended for v0.6.2, entry 11 describes v0.6.2, entries 12 and 13 describe v0.6.3, and entry 15 describes v0.6.4. Entry 10 comes from the benchmark in issues #32 and #33 (BOOTH 0.5.8, with the parser change from 0.5.9) and was rewritten for v0.6.0, which added `suffix=`. If a later release changes behavior, the [CHANGELOG](CHANGELOG.md) is the source of truth.
 
 ## Contents
 
@@ -33,6 +33,8 @@ The runs behind these entries used BOOTH 0.4.9 to 0.5.4. Entries 1, 3 and 4 were
 13. [A long reply is rejected for exceeding `max_response_chars`](#13-a-long-reply-is-rejected-for-exceeding-max_response_chars)
 14. [The last valid JSON object wins, including echoed untrusted text](#14-the-last-valid-json-object-wins-including-echoed-untrusted-text)
 
+15. [A parse failure says the JSON scan stopped after 256 failed decode attempts](#15-a-parse-failure-says-the-json-scan-stopped-after-256-failed-decode-attempts)
+
 ---
 
 ## 1. `check()` returns `UNCERTAIN` with `answer=None` and no visible error
@@ -57,7 +59,7 @@ elif not result.ok:
 
 ```
 
-To see the actual error text, pass `on_attempt=` and print each attempt's error:
+From v0.6.4, `result.detail` holds the error text, so `print(result.detail)` is enough. On earlier versions, pass `on_attempt=` and print each attempt's error:
 
 ```python
 
@@ -232,7 +234,7 @@ To write your own, pass any non-empty string. It replaces the whole default inst
 
 **Cause.** From v0.6.3, BOOTH rejects a bare `str`, `bytes` or `bytearray` as evidence. A string is itself an iterable of one-character strings, so before this a comparator that looped over `evidence` saw single characters and returned a silently wrong score. An empty string used to return `UNCERTAIN` with `NO_EVIDENCE`; it now raises too.
 
-**What to do.** Wrap a single passage in a list: `evidence=[passage]`. If the evidence comes from a database row or a tool result, turn each field into a readable string first, and include the subject in each string so a comparator can tell what it is about. An empty list or tuple still returns `NO_EVIDENCE`.
+**What to do.** Wrap a single passage in a list: `evidence=[passage]`. If the evidence comes from a database row or a tool result, turn each field into a readable string first, and include the subject in each string so a comparator can tell what it is about. An empty list or tuple still returns `NO_EVIDENCE`. From v0.6.4, a value that is not a collection at all, such as an `int`, raises `TypeError: evidence must be an iterable of strings, not int` the same way, and `None` still returns `NO_EVIDENCE`.
 
 **Seen in:** issue [#63](https://github.com/Vedantgitbot/booth/issues/63), raised in the comments on the DEV post about NLI comparator scores.
 
@@ -259,3 +261,15 @@ To write your own, pass any non-empty string. It replaces the whole default inst
 **What to do.** When the model can repeat untrusted text, do not rely on parsing alone: use `validator=` to check the answer, or verify it against evidence with `check_with_evidence()`.
 
 **Seen in:** issue [#66](https://github.com/Vedantgitbot/booth/issues/66).
+
+---
+
+## 15. A parse failure says the JSON scan stopped after 256 failed decode attempts
+
+**Symptom.** An attempt fails to parse and `attempt.error` (also `result.detail` on an `UNCERTAIN` result) reads `JSON scan stopped after 256 failed decode attempts`, although the reply seems to contain a JSON object.
+
+**Cause.** From v0.6.4, the default parser stops after 256 failed decode attempts in one reply, so a reply full of broken braces cannot make it spend seconds scanning. A `{` that cannot start an object (one not followed by `"` or `}`) is skipped and does not count, so the attempts that count are objects that start correctly and then fail to decode, such as a long run of truncated objects. When that cap is what stops the scan and no valid object was found before it, this message replaces the generic one. A valid object found before the cap is still used; one that sits after the cap is never reached.
+
+**What to do.** Read `attempt.raw_text` to see what the model sent. It is usually runaway or repeated output, and the retry fixes it. If your replies legitimately carry many broken objects before the real one, extract the object yourself with `parse_fn=`, which replaces the default extraction (Tutorial §3.7).
+
+**Seen in:** issues [#65](https://github.com/Vedantgitbot/booth/issues/65) and [#70](https://github.com/Vedantgitbot/booth/issues/70).

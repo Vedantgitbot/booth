@@ -13,7 +13,7 @@ BOOTH can check whether a response:
 
 BOOTH does **not** independently establish that an answer is true. That distinction is important.
 
-This document covers when BOOTH fits and when it does not. For how each function, type, and property works, see the [Tutorial](TUTORIAL.md). This version describes `v0.6.3`.
+This document covers when BOOTH fits and when it does not. For how each function, type, and property works, see the [Tutorial](TUTORIAL.md). This version describes `v0.6.4`.
 
 ---
 
@@ -232,7 +232,7 @@ def compare(answer, evidence):
     ...
 ```
 
-Pass `evidence` as a list of strings. Since `v0.6.3` a bare string raises `TypeError`, because a comparator that loops over it would see single characters.
+Pass `evidence` as a list of strings. Since `v0.6.3` a bare string raises `TypeError`, because a comparator that loops over it would see single characters, and since `v0.6.4` so does a non-collection such as an `int`.
 
 BOOTH turns the comparison result into a structured result. This is useful for:
 
@@ -632,7 +632,7 @@ For `check()` and `acheck()` results, `UNCERTAIN` can happen because:
 - confidence never reached the threshold,
 - or the model call failed.
 
-Inspect `result.method`, `result.call_failed`, and `result.attempts` when you need to understand why.
+Read `result.detail` (since `v0.6.4`) for the final attempt's failure, and inspect `result.method`, `result.call_failed`, and `result.attempts` for the rest.
 
 For a `check_with_evidence()` result, `UNCERTAIN` means one of four things: the answer was empty, the evidence was empty, `compare_fn` crashed, or `compare_fn` returned something unusable as a score. These are distinguishable via `result.reason` (`EMPTY_ANSWER`, `NO_EVIDENCE`, `COMPARE_FAILED`, `INVALID_SCORE`). As always, a specific `reason` tells you *why BOOTH couldn't accept the result*, not whether the underlying answer was correct.
 

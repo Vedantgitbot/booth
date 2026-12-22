@@ -116,7 +116,7 @@ Every example in the repo records a real run. The headline results so far:
 | Numeric validation (arithmetic answers) | Caught a wrong currency amount (2.225 USD) that the model stated at confidence 1.0 and that plain `check()` accepted. | [Numeric comparison](https://github.com/Vedantgitbot/booth/tree/main/examples/camerontjs-dot_numeric_comparison) |
 | Comparator choice | An NLI comparator matched the authored expectations in 9/10 cases, a keyword matcher in 4/10. | [Comparator comparison](https://github.com/Vedantgitbot/booth/tree/main/examples/camerontjs-dot_compare_fn) |
 | Room to reason (Qwen 7B, GSM8K) | 95–97.5% plain (two runs), 35.0% under the JSON-only prompt, 92.5% with room to reason. `suffix=REASONING_SUFFIX` gives that room in one argument. | [Latency and accuracy](https://github.com/Vedantgitbot/booth/tree/main/examples/Vedantgitbot_latency_accuracy) |
-| BOOTH's own test suite | 685 tests. [qikly](https://github.com/gal-a/qikly) (by @gal-a) found four untested behaviours in `core.py` on its first run; each now has a test. A full run with qikly 0.7.0 plants all 198 possible faults in `core.py` and catches all 198. | [Tests](https://github.com/Vedantgitbot/booth/tree/main/tests) |
+| BOOTH's own test suite | 720 tests. [qikly](https://github.com/gal-a/qikly) (by @gal-a) found four untested behaviours in `core.py` on its first run; each now has a test. A full run with qikly 0.7.0 plants all 253 possible faults in `core.py` and catches 250. | [Tests](https://github.com/Vedantgitbot/booth/tree/main/tests) |
 
 These are small, documented runs, not accuracy guarantees. Each example's `RESULTS.md` has the setup and the full numbers.
 
@@ -154,7 +154,7 @@ else:
     print(f"Evidence check returned {result.status}: {result.detail}")
 ```
 
-Pass `evidence` as a list of strings. A bare string raises `TypeError` (v0.6.3+).
+Pass `evidence` as a list of strings. A bare string raises `TypeError` (v0.6.3+), and so does a non-collection such as an `int` (v0.6.4+).
 
 > The specific fabricated number can vary between model runs. The important distinction is whether the answer agrees with the supplied evidence.
 
@@ -225,7 +225,7 @@ The default confidence threshold for `check()` is `0.7`.
 
 There is no separate status for an unparseable response. A parsing failure is reported as `UNCERTAIN` with `result.method == "parse_failure"`.
 
-For an `UNCERTAIN` result, inspect `result.method` and `result.call_failed` to distinguish the cause.
+For an `UNCERTAIN` result, read `result.detail` (v0.6.4+) for the failure, and inspect `result.method` and `result.call_failed` to distinguish the cause.
 
 ### Check the result
 
@@ -258,6 +258,7 @@ except booth.BoothRejected as exc:
 print(result.status)       # For example: ACCEPTED, UNCERTAIN, or AMBIGUOUS
 print(result.confidence)   # Confidence score
 print(result.method)       # Check or failure category
+print(result.detail)       # Why an UNCERTAIN result failed (v0.6.4+)
 print(result.call_failed)  # Whether the model-calling function failed
 print(result.attempts)     # Attempt objects describing the initial call and retries
 ```
@@ -281,6 +282,7 @@ Each example folder includes runnable code, recorded console output, and finding
 | Provider or runtime | Model(s) | API(s) demonstrated |
 | :--- | :--- | :--- |
 | Groq | `llama-3.3-70b-versatile` | `check_with_evidence()` |
+| Groq, in a FastAPI endpoint | `openai/gpt-oss-20b` | `acheck()` |
 | Google Gemini | `gemini-3.5-flash-lite` | `check()`, `check_with_evidence()` |
 | Anthropic | `claude-3-5-haiku-20241022` | `check_with_evidence()` |
 | Ollama / local models | `qwen2.5-coder:7b`, `qwen2.5-coder:3b`, `llama3.2:latest` | `check()`, `acheck()`, `check_with_evidence()` |
@@ -288,6 +290,7 @@ Each example folder includes runnable code, recorded console output, and finding
 These examples cover:
 
 - Groq: evidence-grounded refund-policy QA and hallucination blocking.
+- FastAPI: a `POST /ask` endpoint that gates a Groq answer with `acheck()`.
 - Google Gemini: ambiguity detection, evidence grounding, and an integration issue where failed API calls initially looked like an unsure model. These can now be distinguished with `result.call_failed`.
 - Anthropic: evidence-grounded refund-policy QA against Claude.
 - Ollama: local-model checks, async execution, evidence checks, how self-reported confidence behaves on small models, and a default-format versus JSON-schema comparison on a 3B model, where schema-constrained output parsed every time. One wrong answer still passed the confidence gate, which is the case evidence checks are for.

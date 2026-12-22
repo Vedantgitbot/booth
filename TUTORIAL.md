@@ -1,6 +1,6 @@
 # BOOTH Tutorial
 
-A practical guide to BOOTH's public API and how each function, type, property, and method works. This version documents `v0.6.3`.
+A practical guide to BOOTH's public API and how each function, type, property, and method works. This version documents `v0.6.4`.
 
 BOOTH is a lightweight checkpoint layer for LLM outputs. It takes an LLM call, evaluates the returned response for parsing, ambiguity, confidence, and optional application-specific validation, and gives your application a structured `BoothResult`.
 
@@ -414,11 +414,12 @@ When no `parse_fn` is given, BOOTH looks for the JSON object in the model's repl
 - **The outer object decides.** If the only top-level object is invalid, for example its `answer` is a dict, the attempt is a parse failure and the retry prompt fires. A valid-looking object nested inside it does not rescue it.
 - **Braces in text are harmless.** Text such as `\frac{1}{2}` or `{x}` is not a JSON object and is skipped, and braces inside a JSON string value are ordinary content.
 - **Failures name the last object.** When several objects are invalid, `attempt.error` describes the last one in the reply.
-- **Very deep nesting is a parse failure.** The guard also counts unclosed `{` characters, not only genuinely nested objects: more than 1,024 unclosed `{` before a valid object (for example about 1,500 stray `{`) is a parse failure ("JSON object nesting exceeds the safe parser limit"), while about 500 stray `{` is fine. JSON nested deeper than 1024 levels is rejected (since `v0.5.8`).
+- **Very deep nesting is a parse failure.** The guard also counts unclosed `{` and `[` characters outside strings, not only genuinely nested objects: more than 1,024 of them before a valid object (for example about 1,500 stray `{`) is a parse failure ("JSON nesting exceeds the safe parser limit"), while about 500 stray `{` is fine. JSON nested deeper than 1024 levels is rejected (since `v0.5.8`).
 - **A repeated key is a parse failure.** Since `v0.6.2`, a top-level object that repeats a key (two `confidence` values, say) is rejected with the error `JSON object has duplicate keys: 'confidence'`, instead of silently using the last value. Only the top-level object is checked. A repeated key inside a nested value or a string does not trigger it, and `.parsed` is still a plain dict. A later valid object is still preferred to an earlier one, and an earlier valid object can still be used if the last one is rejected.
 - **A non-finite `answer` is a parse failure.** Since `v0.6.2`, an `answer` of `NaN`, `Infinity`, `-Infinity`, or a number too large for a float (`1e400`) is rejected, instead of being turned into the text `"inf"` or `"nan"`. The string `"inf"` is still ordinary text. A non-finite `confidence` has always been rejected.
 - **The text before the chosen object is kept.** Since `v0.6.0` it is available as `attempt.pre_json_text` (§13).
-- **A stopped scan says so.** The parser stops after 256 failed decode attempts in one reply; when that cap is what stops the scan and no valid object was found before it, `attempt.error` reads `JSON scan stopped after 256 failed decode attempts` instead of the generic no-candidate message.
+- **Stray braces are skipped.** Since `v0.6.4`, a `{` that is not followed by `"` or `}` (after JSON whitespace) cannot start an object, so the parser skips it without a decode attempt. A long run of `{` inside an unterminated string used to cost one failed decode per brace and took seconds; it now costs one.
+- **A stopped scan says so.** Since `v0.6.4`, the parser stops after 256 failed decode attempts in one reply. When that cap is what stops the scan and no valid object was found before it, `attempt.error` reads `JSON scan stopped after 256 failed decode attempts` instead of the generic no-candidate message. A valid object found before the cap is still used, and a valid object that sits after the cap is never reached.
 
 Before `v0.5.9` the first valid object was used, and a nested object could be picked instead of its invalid parent.
 
@@ -534,7 +535,7 @@ An oversized reply is a normal parse failure for that attempt, not an exception:
 
 BOOTH already rejects JSON nested deeper than 1024 levels, but a very large reply still costs time in the JSON scan and memory in `Attempt.raw_text`. On one machine, parsing a 4 MiB reply took about 108 ms for a single huge string field, 130 ms for a long reasoning trace followed by JSON, and 2.2 s for 1,000 unclosed openers near the depth limit. At the 262,144-character default, those same inputs took about 7 ms, 8 ms and 190 ms.
 
-The cap bounds the **input size, not the parse time**. Another pathological 262 KiB reply, made of repeated 1,000-deep failed objects, still took about 2.4 s, because the parser tries a decode at every `{`. The cap is a ceiling on how much text one reply can make BOOTH examine, not a latency guarantee; the shape of the reply still matters. `benchmarks/parse_size_probe.py` defines these shapes and prints the timing table so the numbers can be reproduced.
+The cap bounds the **input size, not the parse time**. Before `v0.6.4`, another pathological 262 KiB reply, made of repeated 1,000-deep failed objects, took about 2.4 s, because the parser tried a decode at every `{`. Since `v0.6.4` the parser skips a `{` that cannot start an object and stops after 256 failed decodes (§3.8): that shape now takes about 17 ms and the unclosed-openers shape about 60 ms at the 262,144-character default (the probe's figures, Python 3.12). The cap is still a ceiling on how much text one reply can make BOOTH examine, not a latency guarantee: a reply built so that every one of the 256 allowed decodes reads to the end of the text can still take a second or two at the default limit. `examples/Ronak-jain-afk_parse_size/run_example.py` defines these shapes and prints the timing table so the numbers can be reproduced.
 
 Normal replies are far below the cap; it is aimed at pathological or runaway output.
 
@@ -722,6 +723,9 @@ booth.check_with_evidence(
     evidence,
     compare_fn,
     evidence_threshold=DEFAULT_THRESHOLD,
+    *,
+    comparator=None,
+    evidence_ids=None,
 )
 ```
 
@@ -787,6 +791,8 @@ booth.check_with_evidence("45 days", ["Refunds within 45 days."], compare_fn)   
 ```
 
 An empty string is a bare string too, so it raises; before `v0.6.3` it returned `UNCERTAIN` with `NO_EVIDENCE`. An empty list or tuple still returns `NO_EVIDENCE`. The check runs after the `answer` type check and before the empty-answer check, so it also raises when `answer` is empty.
+
+Since `v0.6.4`, an `evidence` that is neither a collection nor an iterable, such as an `int`, raises `TypeError: evidence must be an iterable of strings, not int` before `compare_fn` runs, instead of failing with a raw `object of type 'int' has no len()`. `None` still returns `NO_EVIDENCE`. The empty-answer path does not raise for it: there a non-collection counts as length 0 when `evidence_ids` is checked, so `check_with_evidence("", 123, fn, evidence_ids=["d1"])` raises the `evidence_ids` length `ValueError`.
 
 As of `v0.5.5`, one-shot iterables (generators, iterators, `map`, `filter`) are accepted. BOOTH converts them to a list once, before the empty check, and `compare_fn` receives that list. As of `v0.5.6`, the type hint for `evidence` is `Iterable[str]`.
 
@@ -924,7 +930,7 @@ def checker_failed(self) -> bool:
 
 It is `True` only when the checker itself is at fault (a broken `compare_fn`, or one returning garbage), as opposed to incomplete input or a real disagreement. `checker_failed=True` usually means "alert an engineer", while the other reasons usually mean "this input or answer didn't check out". It does not detect a comparator that runs without error but has bad logic.
 
-`check()` and `acheck()` results are unaffected: `reason` and `detail` are `None` and `checker_failed` is `False`.
+`check()` and `acheck()` results keep `reason` as `None` and `checker_failed` as `False`. Their `detail` is `None` unless the result is `UNCERTAIN`, when it carries the final attempt's failure (§7).
 
 ```python
 result = booth.check_with_evidence(
@@ -977,6 +983,10 @@ result.parsed
 result.reason
 result.detail
 result.checker_failed
+result.comparator
+result.evidence_threshold
+result.evidence_ids
+result.evidence_count
 ```
 
 ---
@@ -1309,6 +1319,8 @@ if result.status == booth.UNCERTAIN:
 
 `method` describes the determining mechanism, not the full history. For a `check()` or `acheck()` result, inspect `result.attempts`. For a `check_with_evidence()` result, inspect `result.reason` and `result.detail`.
 
+Since `v0.6.4`, `result.detail` says why an `UNCERTAIN` result from `check()` or `acheck()` failed. It describes the final attempt only, while `method` follows the last attempt that parsed: after a low-confidence reply followed by an unparseable retry, `method` is `"confidence"` and `detail` reports the parse error.
+
 ---
 
 # 19. `BoothResult.parsed`
@@ -1635,7 +1647,7 @@ The status constants are `ACCEPTED`, `REPAIRED`, `AMBIGUOUS`, `UNCERTAIN`, and `
 
 ---
 
-# 30. Quick Reference (v0.5.2 to v0.6.3)
+# 30. Quick Reference (v0.5.2 to v0.6.4)
 
 ## Functions
 
@@ -1694,8 +1706,23 @@ These arguments raise a clear, specific error at the call site, before any LLM c
 | `suffix` | `check()`, `acheck()` | `TypeError` if not `str`; `ValueError` if empty or whitespace-only (v0.6.0) |
 | `max_response_chars` | `check()`, `acheck()` | `TypeError` if not `int`/`None` or if `bool`; `ValueError` if less than 1 (v0.6.3) |
 | `answer` | `check_with_evidence()` | `TypeError` if not `str`/`None` (v0.4.9) |
-| `evidence` | `check_with_evidence()` | `TypeError` if a bare `str`, `bytes` or `bytearray` (v0.6.3) |
+| `evidence` | `check_with_evidence()` | `TypeError` if a bare `str`, `bytes` or `bytearray` (v0.6.3), or not a collection or iterable at all, such as an `int` (v0.6.4) |
 | `evidence_threshold` | `check_with_evidence()` | `TypeError` if not a real number; `ValueError` if outside `[0.0, 1.0]` |
+| `comparator` | `check_with_evidence()` | `TypeError` if not a `str` or `None` (v0.6.4) |
+| `evidence_ids` | `check_with_evidence()` | `TypeError` if a bare `str`, `bytes` or `bytearray` or a non-`str` item; `ValueError` if its length differs from the evidence (v0.6.4) |
+
+## New in v0.6.4
+
+| Change | Kind | Details |
+| --- | --- | --- |
+| `comparator=` and `evidence_ids=` on `check_with_evidence()`, and four audit fields on `BoothResult` | Added | §7.6 |
+| `detail` explains an `UNCERTAIN` result from `check()` / `acheck()` | Changed | §7, §7.8, §18 |
+| The parser skips a `{` that cannot start an object and stops after 256 failed decodes | Changed | §3.8, §3.10 |
+| A stopped scan reports `JSON scan stopped after 256 failed decode attempts` | Changed | §3.8 |
+| A non-collection `evidence`, such as an `int`, raises a clear `TypeError` | Changed | §7.2 |
+| `comparator=` is type-checked and `evidence_ids` is checked on the empty-answer path | Changed | §7.6 |
+
+A reply with 256 or more failed decode attempts before its real JSON object is now a parse failure instead of a full scan. The other changes add fields or turn a raw error into a clear one.
 
 ## New in v0.6.3
 
@@ -1750,6 +1777,10 @@ result.parsed
 result.reason
 result.detail
 result.checker_failed
+result.comparator
+result.evidence_threshold
+result.evidence_ids
+result.evidence_count
 ```
 
 ## Strict accessors

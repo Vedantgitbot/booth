@@ -7,29 +7,40 @@ Contributors are credited in the release their work shipped in.
 
 ## [Unreleased]
 
+## [v0.6.4] — 2026-12-22 — failed-decode cap, audit metadata and UNCERTAIN detail
+
 ### Added
 - **Audit metadata on `check_with_evidence()` results.** New optional keyword-only arguments `comparator=` and `evidence_ids=`, and four new `BoothResult` fields: `comparator`, `evidence_threshold`, `evidence_ids` and `evidence_count`. `comparator` defaults to `compare_fn.__name__` (a lambda records `"<lambda>"`, so pass `comparator=` for a readable name). `evidence_threshold` is the threshold applied to a numeric score, and `None` for a boolean result and on every error path. `evidence_ids` must be a sequence of strings with the same length as the evidence: a bare `str`, `bytes` or `bytearray`, or a non-string item, raises `TypeError`, and a length mismatch raises `ValueError`, both before `compare_fn` runs. Thanks @k9ddo. (#62, #69)
 
 ### Changed
-- **`UNCERTAIN` results from `check()` and `acheck()` now say why in `detail`.** The final attempt's failure is copied into `BoothResult.detail`: the parse or call error, the validator's message, or `confidence X below threshold Y` when the last answer parsed and validated but scored too low. Before, `reason` and `detail` were both `None` and the failure was only visible in `result.attempts[-1].error`. `reason` stays `None` on `check()`/`acheck()` results, since the reason codes belong to `check_with_evidence()`, and accepted results keep `detail=None`. (#82)
+- **`UNCERTAIN` results from `check()` and `acheck()` now say why in `detail`.** The final attempt's failure is copied into `BoothResult.detail`: the parse or call error, the validator's message, or `confidence X below threshold Y` when the last answer parsed and validated but scored too low. Before, `reason` and `detail` were both `None` and the failure was only visible in `result.attempts[-1].error`. `reason` stays `None` on `check()`/`acheck()` results, since the reason codes belong to `check_with_evidence()`, and accepted results keep `detail=None`. Thanks @nosmile99. (#82, #83)
 - **A parse failure stopped by the failed-decode cap now says so.** When the 256-attempt cap stops the scan and no valid object was found before it, `attempt.error` reads `JSON scan stopped after 256 failed decode attempts`, instead of the generic no-candidate message or the error of the last invalid object the scan reached. A valid object found before the cap is still used, and every other parse error is unchanged. Thanks @nosmile99. (#70, #72)
 - **`check_with_evidence()` now type-checks `comparator=` and checks `evidence_ids` on the empty-answer path too.** A `comparator=` that is not a `str` or `None` raises `TypeError` instead of being stored as given, and an `evidence_ids` list whose length does not match the evidence raises `ValueError` when the answer is empty, as it already did for a non-empty answer. Thanks @2389400626lh-ops. (#71, #74)
 - `BoothResult.to_dict()` now includes `comparator`, `evidence_threshold`, `evidence_ids` and `evidence_count`. All four are `None` for `check()` and `acheck()` results. (#62, #69)
 - **The parser skips `{` characters that cannot start a JSON object, and stops after 256 failed decode attempts per reply.** A `{` that is not followed by `"` or `}` (after JSON whitespace) is skipped without a decode attempt, and scanning stops after 256 failed `raw_decode` calls. Before, a long unterminated string containing many `{` took seconds to parse, because every `{` cost a failed decode whose price grew with its position in the text. That reply now takes one decode call. A reply with 256 or more failed decode attempts before its real JSON object is now a parse failure instead of a full scan. Thanks @Hiue259. (#65, #67)
-
-- **Non-collection `evidence` on the empty-answer path counts as length 0.** `check_with_evidence("", 123, ..., evidence_ids=["d1"])` now raises the documented `evidence_ids` length `ValueError` instead of a raw `TypeError` from `len()`. (#76)
-- **Non-collection `evidence` on a non-empty answer now raises a clear `TypeError`.** `check_with_evidence("Paris", 5, ...)` raises `TypeError: evidence must be an iterable of strings, not int` before `compare_fn` runs, instead of a raw `TypeError: object of type 'int' has no len()`. `None` still returns `NO_EVIDENCE`, and the empty-answer path is unchanged. (#78)
+- Known limit: the cap counts failed decodes, not the work each one does. A reply built so that every one of the 256 allowed decodes reads to the end of the text (about 255 nested openers followed by a long valid-looking tail) still took about 1.7 s at the default 262,144-character limit in one measurement, against about 10 s for the unterminated-string reply before the fix. It may be revisited in a later release.
+- **Non-collection `evidence` on the empty-answer path counts as length 0.** `check_with_evidence("", 123, ..., evidence_ids=["d1"])` now raises the documented `evidence_ids` length `ValueError` instead of a raw `TypeError` from `len()`. Thanks @dantebo3010. (#76, #77)
+- **Non-collection `evidence` on a non-empty answer now raises a clear `TypeError`.** `check_with_evidence("Paris", 5, ...)` raises `TypeError: evidence must be an iterable of strings, not int` before `compare_fn` runs, instead of a raw `TypeError: object of type 'int' has no len()`. `None` still returns `NO_EVIDENCE`, and the empty-answer path is unchanged. Thanks @Krshs90. (#78, #80)
 
 ### Docs
 - Five behaviours found in a code review of v0.6.3 are now written down: the last valid JSON object wins, including one the model echoes from untrusted text (use `validator=` or `check_with_evidence()` when the model can repeat untrusted text); an exception in `on_attempt` aborts `check()` and `acheck()` after that attempt's model call; evidence elements are not type-checked beyond the outer type and reach `compare_fn` as given; a boolean comparator returning `True` gives `confidence == 1.0`, meaning "the comparator said yes", not a calibrated score; and more than 1,024 unclosed `{` characters fail the nesting guard. TUTORIAL §3.5, §3.8, §6.2, §7.2 and §7.4, and TROUBLESHOOTING entry 14. Thanks @sapeya-dev. (#66, #68)
 - TUTORIAL §7: the audit fields and `evidence_ids`. (#69)
 - TUTORIAL §3.8 (the stopped-scan error) and §7 (`comparator=` must be a `str` or `None`; the default name is `"<lambda>"` for a lambda and `None` for a `functools.partial` or callable object; `evidence_ids` is checked on the empty-answer path). (#72, #74)
+- TUTORIAL: the skipped-brace rule and the current parse-time figures and probe path (§3.8, §3.10), the nesting error text and its `[` counting (§3.8), non-collection evidence (§7.2), the full `check_with_evidence()` signature, `detail` on `UNCERTAIN` results (§7.8, §18) and the v0.6.4 change table. TROUBLESHOOTING entries 1 and 12 and a new entry 15. `detail` notes in README and USECASES. (#82, #83)
 
 ### Tests
 - New `tests/test_failed_decode_cap.py`: counts decode attempts instead of timing them, for the unterminated-string repro (one call), repeated malformed objects (256 calls), the 255 and 256 boundary, the whitespace and empty-object cases of the opener check, and last-valid-object-wins with stray braces. (#67)
 - `tests/test_evidence.py`: two new tests, one for the audit fields (default and explicit `comparator`, threshold, ids, count, `to_dict()`) and one for `evidence_ids` validation on every result path, including generator evidence. (#69)
 - `tests/test_failed_decode_cap.py`: one new test pins the stopped-scan message by decode count (at the cap, an invalid object before the cap, a valid object before the cap still accepted, and the unchanged non-cap errors). (#72)
 - `tests/test_evidence.py`: one new test for the `comparator=` type check, the default names for a lambda, a `functools.partial` and a callable object, and the `evidence_ids` length check on the empty-answer path. (#74)
+- `tests/test_evidence.py`: tests for non-collection evidence on the empty-answer and non-empty paths. (#76, #77, #78, #80)
+- New `tests/test_uncertain_detail.py`: `detail` on `UNCERTAIN` results from `check()` and `acheck()`. (#82, #83)
+- New `tests/test_v064_qikly_gaps.py`: pins the documented 256 decode cap with literal inputs, and the `ValueError` for empty evidence with non-empty `evidence_ids`, which [qikly](https://github.com/gal-a/qikly) 0.7.0 showed no test checked (thanks @gal-a). With it, qikly plants all 253 possible faults in `core.py` and the suite catches 250.
+- New `tests/test_v064_regressions.py`: the `detail` text for every `UNCERTAIN` cause on both entry points, and the non-collection evidence cases, each pinned with literal expected values.
+
+### Examples
+- `examples/chavaliadi_fastapi/`: a FastAPI `POST /ask` endpoint that gates a Groq answer with `booth.acheck()`, with recorded results. Thanks @chavaliadi. (#81)
+- `examples/Ronak-jain-afk_parse_size/`: the parse size probe now lives here, moved from `benchmarks/`, and its results were re-run after the decode cap. (#54)
 
 ## [v0.6.3] — 2026-12-20 — response size cap, bare-string evidence and a parse_fn fix
 
@@ -222,7 +233,8 @@ On GSM8K, Qwen 7B scored 97.5% plain but 35.0% under the JSON-only prompt, and r
 
 - Initial release: `check()` with self-reported confidence and a reconsideration retry.
 
-[Unreleased]: https://github.com/Vedantgitbot/booth/compare/v0.6.3...HEAD
+[Unreleased]: https://github.com/Vedantgitbot/booth/compare/v0.6.4...HEAD
+[v0.6.4]: https://github.com/Vedantgitbot/booth/releases/tag/v0.6.4
 [v0.6.3]: https://github.com/Vedantgitbot/booth/releases/tag/v0.6.3
 [v0.6.2]: https://github.com/Vedantgitbot/booth/releases/tag/v0.6.2
 [v0.6.1]: https://github.com/Vedantgitbot/booth/releases/tag/v0.6.1
