@@ -789,9 +789,10 @@ def check_with_evidence(
     if not answer or not answer.strip():
         if recorded_ids is not None:
             evidence_seq = _materialize_evidence(evidence)
-            if len(recorded_ids) != len(evidence_seq):
+            evidence_length = len(evidence_seq) if hasattr(evidence_seq, "__len__") else 0
+        if len(recorded_ids) != evidence_length:
                 raise ValueError(
-                    f"evidence_ids length ({len(recorded_ids)}) does not match evidence length ({len(evidence_seq)})"
+                    f"evidence_ids length ({len(recorded_ids)}) does not match evidence length ({evidence_length})"
                 )
         return BoothResult(
             answer=None, status=UNCERTAIN, confidence=None,
