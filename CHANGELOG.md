@@ -33,7 +33,7 @@ Contributors are credited in the release their work shipped in.
 
 ### Added
 - **`max_response_chars=`** (keyword-only) on `check()` and `acheck()`. A reply longer than the limit is a parse failure for that attempt, not an exception: `attempt.error` names the limit and the actual length, `call_failed` stays `False`, and normal retry handling applies. The check runs before the default parser and before `parse_fn`, so neither sees an oversized reply. `attempt.raw_text` keeps a bounded copy (at most the limit plus a short truncation marker), so `to_dict()` does not retain the full reply either. The default is `DEFAULT_MAX_RESPONSE_CHARS` = 262,144 characters (about 256 KiB of ASCII; the limit counts characters, not bytes); pass `None` to disable it. (#54) Reported by Abdullah Naseer (userxnom on DEV); implemented by @Ronak-jain-afk (#58).
-- The cap bounds the reply size, not the parse time. On one machine (Python 3.13, unmodified v0.6.2), a 4 MiB reply took about 108 ms for a single huge string field, 130 ms for a long reasoning trace followed by JSON, and 2.2 s for 1,000 unclosed openers near the 1024-level depth guard. At the 262,144-character default those same inputs took about 7 ms, 8 ms, and 190 ms. Another pathological 262 KiB reply, made of repeated 1,000-deep failed objects, still took about 2.4 s, because the parser tries a decode at every `{`. The cap is a ceiling on input size, not a latency guarantee. `benchmarks/parse_size_probe.py` defines these four shapes and prints the timing table. (#54)
+- The cap bounds the reply size, not the parse time. On one machine (Python 3.13, unmodified v0.6.2), a 4 MiB reply took about 108 ms for a single huge string field, 130 ms for a long reasoning trace followed by JSON, and 2.2 s for 1,000 unclosed openers near the 1024-level depth guard. At the 262,144-character default those same inputs took about 7 ms, 8 ms, and 190 ms. Another pathological 262 KiB reply, made of repeated 1,000-deep failed objects, still took about 2.4 s, because the parser tries a decode at every `{`. The cap is a ceiling on input size, not a latency guarantee. `examples/Ronak-jain-afk_parse_size/run_example.py` defines these four shapes and prints the timing table. (#54)
 
 ### Changed
 - The cap is on by default, so a reply over 262,144 characters that used to be parsed is now a parse failure. Pass `max_response_chars=None` for the previous behaviour.
@@ -50,7 +50,7 @@ Contributors are credited in the release their work shipped in.
 
 ### Docs
 - TUTORIAL §3.10, the `check()` signature, §22 default constants, the public API exports, the entry-point validation table, and the v0.6.3 change table. TUTORIAL §3.7 (coroutine `parse_fn`) and §7.2 (bare-string evidence). TROUBLESHOOTING entries 12 and 13. USECASES §6 and the README evidence example.
-- `benchmarks/parse_size_probe.py`: the reproducible four-shape parser timing probe used for the numbers above.
+- `examples/Ronak-jain-afk_parse_size/run_example.py`: the reproducible four-shape parser timing probe used for the numbers above.
 
 ### Examples
 - `examples/KristofersJurevics_MCP_test/`: a plain-Python forwarding simulation that checks evidence before a message is sent on, with its own README and tests (run them directly; they are not in the default test paths). Thanks @KristofersJurevics. (#49, #55)

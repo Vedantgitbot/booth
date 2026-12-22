@@ -16,7 +16,7 @@ minutes.
 
 Run from a checkout, no install needed:
 
-    python benchmarks/parse_size_probe.py
+    python examples/Ronak-jain-afk_parse_size/run_example.py
 
 The script uses the public check() path with max_response_chars=None, so the
 cap does not affect the timings.
@@ -27,7 +27,7 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 import booth  # noqa: E402
