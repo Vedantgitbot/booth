@@ -361,6 +361,48 @@ def test_evidence_ids_validation_and_all_paths():
         bth.check_with_evidence("Paris", ["a"], async_cmp, evidence_ids=["d1"])
 
 
+def test_comparator_type_check_defaults_and_empty_answer_evidence_ids():
+    import functools
+    import pytest
+
+    # Non-str / non-None comparator raises TypeError
+    for bad in (123, True, ["name"]):
+        with pytest.raises(TypeError, match="comparator must be a str or None"):
+            bth.check_with_evidence("Paris", ["Paris"], lambda a, e: 1.0, comparator=bad)  # type: ignore[arg-type]
+
+    # Default comparator falls back to compare_fn.__name__:
+    # lambda -> "<lambda>", partial / callable object -> None
+    lam_res = bth.check_with_evidence("Paris", ["Paris"], lambda a, e: 1.0)
+    assert lam_res.comparator == "<lambda>"
+
+    def base_cmp(answer, evidence, weight=1.0):
+        return weight
+
+    partial_res = bth.check_with_evidence(
+        "Paris", ["Paris"], functools.partial(base_cmp, weight=1.0)
+    )
+    assert partial_res.comparator is None
+
+    class CallableScorer:
+        def __call__(self, answer, evidence):
+            return 1.0
+
+    callable_res = bth.check_with_evidence("Paris", ["Paris"], CallableScorer())
+    assert callable_res.comparator is None
+
+    # Explicit comparator= overrides partial / callable object
+    named_res = bth.check_with_evidence(
+        "Paris", ["Paris"], CallableScorer(), comparator="custom_scorer"
+    )
+    assert named_res.comparator == "custom_scorer"
+
+    # Empty-answer path also rejects evidence_ids length mismatch
+    with pytest.raises(ValueError, match="evidence_ids length"):
+        bth.check_with_evidence("   ", ["a", "b"], lambda a, e: 1.0, evidence_ids=["d1"])
+    with pytest.raises(ValueError, match="evidence_ids length"):
+        bth.check_with_evidence("", [], lambda a, e: 1.0, evidence_ids=["d1"])
+
+
 if __name__ == "__main__":
     test_accepted_float_above_threshold()
     test_blocked_float_below_threshold()
@@ -378,4 +420,5 @@ if __name__ == "__main__":
     test_threshold_and_evidence_threshold_are_independent()
     test_result_records_comparator_threshold_and_evidence_metadata()
     test_evidence_ids_validation_and_all_paths()
+    test_comparator_type_check_defaults_and_empty_answer_evidence_ids()
     print("\nAll check_with_evidence smoke tests passed.")
