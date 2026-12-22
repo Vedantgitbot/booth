@@ -803,6 +803,13 @@ def check_with_evidence(
         )
 
     evidence_seq = _materialize_evidence(evidence)
+    if evidence_seq is not None:
+        try:
+            len(evidence_seq)
+        except TypeError:
+            raise TypeError(
+                f"evidence must be an iterable of strings, not {type(evidence).__name__}"
+            ) from None
     if _is_empty_evidence(evidence_seq):
         if recorded_ids is not None and len(recorded_ids) != 0:
             raise ValueError(
