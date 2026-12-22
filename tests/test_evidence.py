@@ -401,6 +401,22 @@ def test_comparator_type_check_defaults_and_empty_answer_evidence_ids():
         bth.check_with_evidence("   ", ["a", "b"], lambda a, e: 1.0, evidence_ids=["d1"])
     with pytest.raises(ValueError, match="evidence_ids length"):
         bth.check_with_evidence("", [], lambda a, e: 1.0, evidence_ids=["d1"])
+    # Non-collection evidence has no length: it counts as 0, so a
+    # non-empty evidence_ids is the documented length mismatch, not
+    # a raw TypeError from len() (issue #76).
+    for bad_evidence in (123, None, True, object()):
+        with pytest.raises(
+            ValueError,
+            match=r"evidence_ids length \(1\) does not match evidence length \(0\)",
+        ):
+            bth.check_with_evidence(
+                "", bad_evidence, lambda a, e: 1.0, evidence_ids=["d1"]
+            )
+        r = bth.check_with_evidence(
+            "", bad_evidence, lambda a, e: 1.0, evidence_ids=[]
+        )
+        assert r.status == bth.UNCERTAIN, r.status
+        assert r.reason == bth.EMPTY_ANSWER, r.reason
 
 
 if __name__ == "__main__":
