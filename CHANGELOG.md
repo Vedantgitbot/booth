@@ -7,6 +7,16 @@ Contributors are credited in the release their work shipped in.
 
 ## [Unreleased]
 
+### Added
+- `check_with_evidence()` accepts a rich comparator dictionary with `support`, `contradiction`, and optional `neutral` scores. The keyword-only `contradiction_threshold=` defaults to `0.7`; contradiction takes precedence over support, all-neutral results are `UNCERTAIN`, and `BoothResult` exposes `evidence_contradiction` and the applied `contradiction_threshold`. Existing bool/float comparator behaviour is unchanged. (#61)
+- New evidence reasons: `EVIDENCE_CONTRADICTS` (`BLOCKED`) and `INSUFFICIENT_SUPPORT` (`UNCERTAIN`). (#61)
+
+### Tests
+- Added rich comparator tests for support acceptance, contradiction precedence, separate thresholds, all-neutral evidence, invalid/missing scores, and threshold validation. (#61)
+
+### Docs
+- Updated TUTORIAL §§7.3–7.8 with the rich comparator return format, score validation, status mapping, and result fields. (#61)
+
 ## [v0.6.4] — 2026-12-22 — failed-decode cap, audit metadata and UNCERTAIN detail
 
 ### Added
