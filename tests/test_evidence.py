@@ -445,34 +445,6 @@ def test_non_empty_answer_rejects_non_collection_evidence():
     assert called is False
 
 
-if __name__ == "__main__":
-    test_accepted_float_above_threshold()
-    test_blocked_float_below_threshold()
-    test_score_equal_to_threshold_is_accepted()
-    test_numpy_float_score_is_compared_not_treated_as_bool()
-    test_accepted_bool_true()
-    test_bool_false_bypasses_threshold_even_at_zero()
-    test_empty_answer_is_uncertain()
-    test_empty_evidence_is_uncertain()
-    test_compare_fn_exception_is_uncertain_not_raised()
-    test_out_of_range_float_is_uncertain_not_clamped()
-    test_non_numeric_return_is_uncertain()
-    test_invalid_evidence_threshold_raises()
-    test_result_fields_are_path_b_defaults()
-    test_threshold_and_evidence_threshold_are_independent()
-    test_result_records_comparator_threshold_and_evidence_metadata()
-    test_evidence_ids_validation_and_all_paths()
-    test_comparator_type_check_defaults_and_empty_answer_evidence_ids()
-    test_non_empty_answer_rejects_non_collection_evidence()
-    test_rich_comparator_support_accepts_and_records_scores()
-    test_rich_comparator_contradiction_blocks_even_with_high_support()
-    test_rich_comparator_uses_separate_contradiction_threshold()
-    test_rich_comparator_all_neutral_is_uncertain()
-    test_rich_comparator_invalid_or_missing_scores_are_uncertain()
-    test_invalid_contradiction_threshold_raises()
-    print("\nAll check_with_evidence smoke tests passed.")
-
-
 def test_rich_comparator_support_accepts_and_records_scores():
     r = bth.check_with_evidence(
         "Paris is the capital of France",
@@ -553,6 +525,38 @@ def test_rich_comparator_invalid_or_missing_scores_are_uncertain():
         assert r.status == bth.UNCERTAIN, (scores, r.status)
         assert r.reason == bth.INVALID_SCORE, (scores, r.reason)
         assert r.checker_failed is True
+        assert r.evidence_threshold is None
+        assert r.contradiction_threshold is None
+
+
+
+def test_rich_comparator_rejects_numpy_bool_scores():
+    try:
+        import numpy as np
+        numpy_true = np.bool_(True)
+    except ImportError:
+        class NumpyBoolStandIn:
+            def __bool__(self):
+                return True
+
+        NumpyBoolStandIn.__module__ = "numpy"
+        NumpyBoolStandIn.__name__ = "bool_"
+        numpy_true = NumpyBoolStandIn()
+
+    r = bth.check_with_evidence(
+        "claim",
+        ["evidence"],
+        lambda answer, evidence: {
+            "support": numpy_true, "contradiction": 0.1
+        },
+        evidence_threshold=0.8,
+        contradiction_threshold=0.6,
+    )
+    assert r.status == bth.UNCERTAIN
+    assert r.reason == bth.INVALID_SCORE
+    assert r.checker_failed is True
+    assert r.evidence_threshold is None
+    assert r.contradiction_threshold is None
 
 
 def test_invalid_contradiction_threshold_raises():
@@ -576,4 +580,5 @@ if __name__ == "__main__":
     test_rich_comparator_uses_separate_contradiction_threshold()
     test_rich_comparator_all_neutral_is_uncertain()
     test_rich_comparator_invalid_or_missing_scores_are_uncertain()
+    test_rich_comparator_rejects_numpy_bool_scores()
     test_invalid_contradiction_threshold_raises()
