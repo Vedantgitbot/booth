@@ -932,7 +932,9 @@ Before `v0.5.1`, `check_with_evidence()` returned `UNCERTAIN` for four unrelated
 | `NO_EVIDENCE` | `UNCERTAIN` | `evidence` was an empty sequence | `False` |
 | `COMPARE_FAILED` | `UNCERTAIN` | `compare_fn` raised an exception | `True` |
 | `INVALID_SCORE` | `UNCERTAIN` | `compare_fn` returned something unusable as a score | `True` |
-| `EVIDENCE_DISAGREES` | `BLOCKED` | a boolean or scalar-score comparison rejected the answer | `False` |\n| `EVIDENCE_CONTRADICTS` | `BLOCKED` | the rich comparator's contradiction score reached its threshold | `False` |\n| `INSUFFICIENT_SUPPORT` | `UNCERTAIN` | the rich comparator did not find enough support and did not find a threshold-level contradiction | `False` |
+| `EVIDENCE_DISAGREES` | `BLOCKED` | a boolean or scalar-score comparison rejected the answer | `False` |
+| `EVIDENCE_CONTRADICTS` | `BLOCKED` | the rich comparator's contradiction score reached its threshold | `False` |
+| `INSUFFICIENT_SUPPORT` | `UNCERTAIN` | the rich comparator did not find enough support and did not find a threshold-level contradiction | `False` |
 
 `result.detail` is free text with the specifics of the case. Treat `reason` as the thing to branch on programmatically and `detail` as the thing to log or show a human. The exact wording of `detail` is not part of the stable API.
 
