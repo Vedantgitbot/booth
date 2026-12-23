@@ -16,7 +16,7 @@ from typing import (
     Union,
 )
 
-CompareFn = Callable[[str, Sequence[str]], Union[bool, float]]
+CompareFn = Callable[[str, Sequence[str]], Union[bool, float, Dict[str, float]]]
 ValidatorFn = Callable[[str], Union[bool, Tuple[bool, str]]]
 ParseFn = Callable[[str], Optional[dict]]
 
@@ -30,6 +30,8 @@ UNCERTAIN = "UNCERTAIN"
 EMPTY_ANSWER = "EMPTY_ANSWER"
 NO_EVIDENCE = "NO_EVIDENCE"
 EVIDENCE_DISAGREES = "EVIDENCE_DISAGREES"
+EVIDENCE_CONTRADICTS = "EVIDENCE_CONTRADICTS"
+INSUFFICIENT_SUPPORT = "INSUFFICIENT_SUPPORT"
 COMPARE_FAILED = "COMPARE_FAILED"
 INVALID_SCORE = "INVALID_SCORE"
 
@@ -157,6 +159,8 @@ class BoothResult:
     ambiguous: bool = False
     interpretations: List[str] = field(default_factory=list)
     evidence_agreement: Optional[float] = None
+    evidence_contradiction: Optional[float] = None
+    contradiction_threshold: Optional[float] = None
     parsed: Optional[dict] = None
     reason: Optional[str] = None
     detail: Optional[str] = None
@@ -226,6 +230,8 @@ class BoothResult:
             "ambiguous": self.ambiguous,
             "interpretations": self.interpretations,
             "evidence_agreement": self.evidence_agreement,
+            "evidence_contradiction": self.evidence_contradiction,
+            "contradiction_threshold": self.contradiction_threshold,
             "parsed": self.parsed,
             "n_attempts": self.n_attempts,
             "ok": self.ok,
@@ -730,7 +736,7 @@ def _validate_validator_callable(validator) -> None:
         )
 
 
-def _validate_evidence_args(evidence_threshold: float) -> None:
+def _validate_evidence_args(evidence_threshold: float, contradiction_threshold: float) -> None:
     # bool is rejected: True/False as a threshold is almost certainly a mistake.
     if isinstance(evidence_threshold, bool) or not isinstance(evidence_threshold, (int, float)):
         raise TypeError(
@@ -739,6 +745,14 @@ def _validate_evidence_args(evidence_threshold: float) -> None:
     if not 0.0 <= evidence_threshold <= 1.0:
         raise ValueError(
             f"evidence_threshold must be between 0.0 and 1.0, got {evidence_threshold}"
+        )
+    if isinstance(contradiction_threshold, bool) or not isinstance(contradiction_threshold, (int, float)):
+        raise TypeError(
+            f"contradiction_threshold must be a real number, got {type(contradiction_threshold).__name__}"
+        )
+    if not 0.0 <= contradiction_threshold <= 1.0:
+        raise ValueError(
+            f"contradiction_threshold must be between 0.0 and 1.0, got {contradiction_threshold}"
         )
 
 
@@ -778,8 +792,9 @@ def check_with_evidence(
     *,
     comparator: Optional[str] = None,
     evidence_ids: Optional[Sequence[str]] = None,
+    contradiction_threshold: float = 0.7,
 ) -> BoothResult:
-    _validate_evidence_args(evidence_threshold)
+    _validate_evidence_args(evidence_threshold, contradiction_threshold)
 
     if answer is not None and not isinstance(answer, str):
         raise TypeError(f"answer must be a str, got {type(answer).__name__}")
@@ -875,7 +890,71 @@ def check_with_evidence(
             "not support an async compare_fn."
         )
 
-    # Booleans are strict pass/fail, so evidence_threshold doesn't apply to them.
+    # Rich comparator results preserve support and contradiction separately.
+    # The comparator is responsible for returning the strongest contradiction
+    # across passages; BOOTH does not aggregate individual passage scores.
+    if isinstance(raw_result, dict):
+        required = ("support", "contradiction")
+        scores = {}
+        for key in required + (("neutral",) if "neutral" in raw_result else ()):
+            if key not in raw_result or _is_boolish(raw_result[key]):
+                return BoothResult(
+                    answer=answer, status=UNCERTAIN, confidence=None,
+                    reason=INVALID_SCORE,
+                    detail=f"compare_fn result is missing a valid '{key}' score",
+                    comparator=comparator_name,
+                    evidence_ids=recorded_ids,
+                    evidence_count=evidence_count,
+                )
+            try:
+                value = float(raw_result[key])
+            except (TypeError, ValueError, OverflowError):
+                value = float("nan")
+            if not math.isfinite(value) or not 0.0 <= value <= 1.0:
+                return BoothResult(
+                    answer=answer, status=UNCERTAIN, confidence=None,
+                    reason=INVALID_SCORE,
+                    detail=f"compare_fn result '{key}' score must be in [0.0, 1.0]",
+                    comparator=comparator_name,
+                    evidence_ids=recorded_ids,
+                    evidence_count=evidence_count,
+                )
+            scores[key] = value
+
+        support = scores["support"]
+        contradiction = scores["contradiction"]
+        if contradiction >= contradiction_threshold:
+            status = BLOCKED
+            reason = EVIDENCE_CONTRADICTS
+            detail = (
+                f"contradiction {contradiction} reached "
+                f"contradiction_threshold {contradiction_threshold}"
+            )
+        elif support >= evidence_threshold:
+            status = ACCEPTED
+            reason = None
+            detail = None
+        else:
+            status = UNCERTAIN
+            reason = INSUFFICIENT_SUPPORT
+            detail = f"support {support} below evidence_threshold {evidence_threshold}"
+
+        return BoothResult(
+            answer=answer,
+            status=status,
+            confidence=support,
+            evidence_agreement=support,
+            evidence_contradiction=contradiction,
+            contradiction_threshold=contradiction_threshold,
+            reason=reason,
+            detail=detail,
+            comparator=comparator_name,
+            evidence_threshold=evidence_threshold,
+            evidence_ids=recorded_ids,
+            evidence_count=evidence_count,
+        )
+
+    # Booleans and floats keep their existing behaviour.
     if _is_boolish(raw_result):
         passed = bool(raw_result)
         score = 1.0 if passed else 0.0

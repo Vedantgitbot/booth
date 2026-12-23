@@ -726,6 +726,7 @@ booth.check_with_evidence(
     *,
     comparator=None,
     evidence_ids=None,
+    contradiction_threshold=0.7,
 )
 ```
 
@@ -820,6 +821,17 @@ A real application would normally use a more appropriate comparison method.
 
 `compare_fn` must be synchronous. An `async def compare_fn`, or a synchronous function that returns an un-awaited coroutine, is rejected with `TypeError` (as of `v0.4.9`). If your comparison needs to await something, resolve it before calling `check_with_evidence()`.
 
+It may return a rich dictionary instead of a boolean or float:
+
+```python
+def compare_answer_to_evidence(answer, evidence):
+    # The comparator evaluates all passages and returns its strongest
+    # contradiction, rather than averaging it away.
+    return {"support": 0.91, "contradiction": 0.08, "neutral": 0.01}
+```
+
+The required keys are `support` and `contradiction`; `neutral` is optional. Every supplied score must be numeric and in `[0.0, 1.0]`. A missing required score, boolean score, non-finite score, or out-of-range score returns `UNCERTAIN` with `reason == INVALID_SCORE`. BOOTH does not aggregate passage-level scores: the comparator must return the strongest contradiction across passages itself.
+
 If `compare_fn` raises any other exception, BOOTH does not propagate it:
 
 ```python
@@ -862,6 +874,10 @@ result = booth.check_with_evidence(
 
 A score below the threshold produces `BLOCKED` with `reason == EVIDENCE_DISAGREES` and a `detail` such as `"score 0.62 below evidence_threshold 0.8"`.
 
+For a dictionary result, `evidence_threshold` applies to `support`, and the keyword-only `contradiction_threshold` (default `0.7`) applies independently to `contradiction`. BOOTH checks contradiction first: if it reaches its threshold, the result is `BLOCKED` with `reason == EVIDENCE_CONTRADICTS`, even when support is also high. Otherwise, sufficient support gives `ACCEPTED`; insufficient support gives `UNCERTAIN` with `reason == INSUFFICIENT_SUPPORT`. Neutral never causes acceptance. Thus all-neutral evidence is `UNCERTAIN`, not `BLOCKED`.
+
+`contradiction_threshold` must be a real number in `[0.0, 1.0]`; a boolean or non-number raises `TypeError`, and an out-of-range value raises `ValueError`.
+
 A value that can be converted to a float, such as the string `"0.8"`, is accepted as a score. A return value that cannot be used as a score (non-numeric, or numeric but outside `[0.0, 1.0]`) is a different failure from a genuine disagreement:
 
 ```python
@@ -881,7 +897,7 @@ booth.check_with_evidence(answer, evidence, compare_fn, evidence_threshold="0.8"
 
 ## 7.6 Evidence result
 
-The comparison score or boolean result is available through `result.evidence_agreement`. A boolean `True` is `1.0` and a boolean `False` is `0.0`. For `check()` and `acheck()` results this field is `None`.
+The comparison score or boolean result is available through `result.evidence_agreement`. For a rich dictionary result, this field and `confidence` contain the support score, while `result.evidence_contradiction` contains the contradiction score and `result.contradiction_threshold` records the threshold applied. A boolean `True` is `1.0` and a boolean `False` is `0.0`. For `check()` and `acheck()` results these evidence fields are `None`.
 
 To record audit metadata on each `check_with_evidence()` result, pass optional keyword-only `comparator=` (must be a `str` or `None`; defaults to `compare_fn.__name__`, which records `"<lambda>"` for a lambda and `None` for a `functools.partial` or callable object — pass `comparator=` explicitly for a readable name) and `evidence_ids=` (must be a sequence of `str` matching the materialized `evidence` length, checked consistently including on the `EMPTY_ANSWER` path; bare `str`/`bytes`/`bytearray` raise `TypeError`). `BoothResult` and `to_dict()` include `comparator`, `evidence_threshold` (the applied threshold for numeric scores, `None` for booleans and error paths), `evidence_ids`, and `evidence_count`.
 
@@ -908,7 +924,7 @@ It is an evidence comparison gate.
 
 Before `v0.5.1`, `check_with_evidence()` returned `UNCERTAIN` for four unrelated causes with no way to tell them apart. `reason` fixes that.
 
-`reason` is one of five fixed string codes, set only by `check_with_evidence()`:
+`reason` is one of seven fixed string codes, set only by `check_with_evidence()`:
 
 | Code | Status | Meaning | `checker_failed` |
 | --- | --- | --- | --- |
@@ -916,7 +932,9 @@ Before `v0.5.1`, `check_with_evidence()` returned `UNCERTAIN` for four unrelated
 | `NO_EVIDENCE` | `UNCERTAIN` | `evidence` was an empty sequence | `False` |
 | `COMPARE_FAILED` | `UNCERTAIN` | `compare_fn` raised an exception | `True` |
 | `INVALID_SCORE` | `UNCERTAIN` | `compare_fn` returned something unusable as a score | `True` |
-| `EVIDENCE_DISAGREES` | `BLOCKED` | a real comparison ran, and the answer was rejected | `False` |
+| `EVIDENCE_DISAGREES` | `BLOCKED` | a boolean or scalar-score comparison rejected the answer | `False` |
+| `EVIDENCE_CONTRADICTS` | `BLOCKED` | the rich comparator's contradiction score reached its threshold | `False` |
+| `INSUFFICIENT_SUPPORT` | `UNCERTAIN` | the rich comparator did not find enough support and did not find a threshold-level contradiction | `False` |
 
 `result.detail` is free text with the specifics of the case. Treat `reason` as the thing to branch on programmatically and `detail` as the thing to log or show a human. The exact wording of `detail` is not part of the stable API.
 
