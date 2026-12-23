@@ -5,7 +5,7 @@
 | Provider | Local inference using Hugging Face Transformers |
 | Model | `Qwen/Qwen3-4B-Instruct-2507` |
 | Date run | 2026-12-23 |
-| BOOTH version | `0.6.4 (boothpy)` |
+| BOOTH source commit | `0f2709e1daf9921d0f4ca3d3f4580ae884982373` |
 | BOOTH function | `check_with_evidence()` |
 | Comparator | `qwen3_4b_evidence_judge` |
 | Python / OS | `3.14.4` / Windows |
@@ -93,12 +93,13 @@ Both cases behaved as expected (2/2).
 - The supported Standard plan refund answer was accepted.
 - The deliberately incorrect Enterprise refund answer was blocked.
 - `BoothResult.to_dict()` provided structured audit records containing the decision, confidence, comparator name, evidence IDs, and threshold.
-- The example demonstrates numeric confidence scoring and threshold-based acceptance.
+- The example contains two scripted test cases. The evidence judge returned only 1.0 for the accepted case and 0.0 for the blocked case. The same Qwen model is used both to generate the answers and to evaluate them against the supplied evidence.
 
 ## Implementation details
 
 - The same Qwen model is used for answer generation and evidence evaluation.
 - The comparator returns a numeric score between 0.0 and 1.0.
+- In these two scripted cases, the judge returned only 1.0 and 0.0.
 - The evidence threshold is set to `0.7`.
 - Evidence IDs are supplied explicitly to `check_with_evidence()`.
 - Model inference runs on CPU.
@@ -109,8 +110,7 @@ Run these commands from the repository root:
 
 ```powershell
 # Install project and dependencies
-pip install -e .
-pip install boothpy torch transformers accelerate
+pip install torch "transformers==5.27.1" accelerate
 
 # Run the example
 python examples/YashK2803_audit_record/run_example.py

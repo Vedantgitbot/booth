@@ -3,26 +3,23 @@ BOOTH + Qwen3-4B-Instruct-2507 Integration Example.
 
 Demonstrates evidence checking and audit-record generation
 using fully local inference.
+
+Tested with transformers==5.27.1
 """
 
 import os
 import sys
 import json
 import re
-from importlib.metadata import version, PackageNotFoundError
 import torch
 from transformers import AutoTokenizer, AutoModelForCausalLM
-
 from pathlib import Path
-import sys
 
+# Make the local BOOTH package discoverable.
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 import booth
-
-# Make the local BOOTH package discoverable.
-sys.path.insert(0,os.path.abspath(os.path.join(os.path.dirname(__file__), "../../src")))
 
 #Configuration
 MODEL_NAME = "Qwen/Qwen3-4B-Instruct-2507"
@@ -65,10 +62,9 @@ def generate(prompt: str, max_new_tokens: int = 200) -> str:
         messages,
         tokenize=True,
         add_generation_prompt=True,
-        return_tensors="pt"
+        return_tensors="pt",
+        return_dict=True
     )
-
-    print("Input device:", inputs["input_ids"].device, flush=True)
 
     with torch.inference_mode():
         outputs = model.generate(
