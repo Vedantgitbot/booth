@@ -464,4 +464,107 @@ if __name__ == "__main__":
     test_evidence_ids_validation_and_all_paths()
     test_comparator_type_check_defaults_and_empty_answer_evidence_ids()
     test_non_empty_answer_rejects_non_collection_evidence()
+    test_rich_comparator_support_accepts_and_records_scores()
+    test_rich_comparator_contradiction_blocks_even_with_high_support()
+    test_rich_comparator_uses_separate_contradiction_threshold()
+    test_rich_comparator_all_neutral_is_uncertain()
+    test_rich_comparator_invalid_or_missing_scores_are_uncertain()
+    test_invalid_contradiction_threshold_raises()
     print("\nAll check_with_evidence smoke tests passed.")
+
+
+def test_rich_comparator_support_accepts_and_records_scores():
+    r = bth.check_with_evidence(
+        "Paris is the capital of France",
+        ["France's capital is Paris."],
+        lambda answer, evidence: {
+            "support": 0.91, "contradiction": 0.12, "neutral": 0.0
+        },
+        evidence_threshold=0.8,
+        contradiction_threshold=0.7,
+    )
+    assert r.status == bth.ACCEPTED
+    assert r.confidence == 0.91
+    assert r.evidence_agreement == 0.91
+    assert r.evidence_contradiction == 0.12
+    assert r.evidence_threshold == 0.8
+    assert r.contradiction_threshold == 0.7
+    data = r.to_dict()
+    assert data["evidence_contradiction"] == 0.12
+    assert data["contradiction_threshold"] == 0.7
+
+
+def test_rich_comparator_contradiction_blocks_even_with_high_support():
+    r = bth.check_with_evidence(
+        "The contract allows 90 days' notice.",
+        ["The contract requires 30 days' notice."],
+        lambda answer, evidence: {
+            "support": 0.99, "contradiction": 0.96, "neutral": 0.0
+        },
+        evidence_threshold=0.7,
+        contradiction_threshold=0.7,
+    )
+    assert r.status == bth.BLOCKED
+    assert r.reason == bth.EVIDENCE_CONTRADICTS
+    assert r.evidence_agreement == 0.99
+    assert r.evidence_contradiction == 0.96
+    assert r.confidence == 0.99
+
+
+def test_rich_comparator_uses_separate_contradiction_threshold():
+    r = bth.check_with_evidence(
+        "claim",
+        ["evidence"],
+        lambda answer, evidence: {"support": 0.9, "contradiction": 0.6},
+        evidence_threshold=0.8,
+        contradiction_threshold=0.65,
+    )
+    assert r.status == bth.ACCEPTED
+    assert r.contradiction_threshold == 0.65
+
+
+def test_rich_comparator_all_neutral_is_uncertain():
+    r = bth.check_with_evidence(
+        "claim",
+        ["unrelated passage"],
+        lambda answer, evidence: {
+            "support": 0.0, "contradiction": 0.0, "neutral": 1.0
+        },
+    )
+    assert r.status == bth.UNCERTAIN
+    assert r.reason == bth.INSUFFICIENT_SUPPORT
+    assert r.evidence_agreement == 0.0
+    assert r.evidence_contradiction == 0.0
+
+
+def test_rich_comparator_invalid_or_missing_scores_are_uncertain():
+    import pytest
+
+    invalid_results = [
+        {"support": 0.8},
+        {"contradiction": 0.1},
+        {"support": 1.1, "contradiction": 0.1},
+        {"support": 0.8, "contradiction": -0.1},
+        {"support": 0.8, "contradiction": 0.1, "neutral": float("nan")},
+        {"support": True, "contradiction": 0.1},
+    ]
+    for scores in invalid_results:
+        r = bth.check_with_evidence("claim", ["evidence"], lambda a, e: scores)
+        assert r.status == bth.UNCERTAIN, (scores, r.status)
+        assert r.reason == bth.INVALID_SCORE, (scores, r.reason)
+        assert r.checker_failed is True
+
+
+def test_invalid_contradiction_threshold_raises():
+    import pytest
+
+    with pytest.raises(ValueError, match="contradiction_threshold"):
+        bth.check_with_evidence(
+            "claim", ["evidence"], lambda a, e: {"support": 1.0, "contradiction": 0.0},
+            contradiction_threshold=1.5,
+        )
+    with pytest.raises(TypeError, match="contradiction_threshold"):
+        bth.check_with_evidence(
+            "claim", ["evidence"], lambda a, e: True,
+            contradiction_threshold=True,
+        )
