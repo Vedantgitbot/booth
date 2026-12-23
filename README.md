@@ -283,6 +283,7 @@ Each example folder includes runnable code, recorded console output, and finding
 | :--- | :--- | :--- |
 | Groq | `llama-3.3-70b-versatile` | `check_with_evidence()` |
 | Groq, in a FastAPI endpoint | `openai/gpt-oss-20b` | `acheck()` |
+| Hugging Face Transformers (local, CPU) | `Qwen/Qwen3-4B-Instruct-2507` | `check_with_evidence()` |
 | Google Gemini | `gemini-3.5-flash-lite` | `check()`, `check_with_evidence()` |
 | Anthropic | `claude-3-5-haiku-20241022` | `check_with_evidence()` |
 | Ollama / local models | `qwen2.5-coder:7b`, `qwen2.5-coder:3b`, `llama3.2:latest` | `check()`, `acheck()`, `check_with_evidence()` |
@@ -291,6 +292,7 @@ These examples cover:
 
 - Groq: evidence-grounded refund-policy QA and hallucination blocking.
 - FastAPI: a `POST /ask` endpoint that gates a Groq answer with `acheck()`.
+- Hugging Face Transformers: audit records from `check_with_evidence()` (`comparator=`, `evidence_ids=`), with one local model writing and judging two scripted cases.
 - Google Gemini: ambiguity detection, evidence grounding, and an integration issue where failed API calls initially looked like an unsure model. These can now be distinguished with `result.call_failed`.
 - Anthropic: evidence-grounded refund-policy QA against Claude.
 - Ollama: local-model checks, async execution, evidence checks, how self-reported confidence behaves on small models, and a default-format versus JSON-schema comparison on a 3B model, where schema-constrained output parsed every time. One wrong answer still passed the confidence gate, which is the case evidence checks are for.
