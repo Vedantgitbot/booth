@@ -897,14 +897,12 @@ def check_with_evidence(
         required = ("support", "contradiction")
         scores = {}
         for key in required + (("neutral",) if "neutral" in raw_result else ()):
-            if key not in raw_result or isinstance(raw_result[key], bool):
+            if key not in raw_result or _is_boolish(raw_result[key]):
                 return BoothResult(
                     answer=answer, status=UNCERTAIN, confidence=None,
                     reason=INVALID_SCORE,
                     detail=f"compare_fn result is missing a valid '{key}' score",
                     comparator=comparator_name,
-                    evidence_threshold=evidence_threshold,
-                    contradiction_threshold=contradiction_threshold,
                     evidence_ids=recorded_ids,
                     evidence_count=evidence_count,
                 )
@@ -918,8 +916,6 @@ def check_with_evidence(
                     reason=INVALID_SCORE,
                     detail=f"compare_fn result '{key}' score must be in [0.0, 1.0]",
                     comparator=comparator_name,
-                    evidence_threshold=evidence_threshold,
-                    contradiction_threshold=contradiction_threshold,
                     evidence_ids=recorded_ids,
                     evidence_count=evidence_count,
                 )
