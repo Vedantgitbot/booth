@@ -568,3 +568,12 @@ def test_invalid_contradiction_threshold_raises():
             "claim", ["evidence"], lambda a, e: True,
             contradiction_threshold=True,
         )
+
+
+if __name__ == "__main__":
+    test_rich_comparator_support_accepts_and_records_scores()
+    test_rich_comparator_contradiction_blocks_even_with_high_support()
+    test_rich_comparator_uses_separate_contradiction_threshold()
+    test_rich_comparator_all_neutral_is_uncertain()
+    test_rich_comparator_invalid_or_missing_scores_are_uncertain()
+    test_invalid_contradiction_threshold_raises()
