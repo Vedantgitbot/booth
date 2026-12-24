@@ -168,6 +168,7 @@ class BoothResult:
     evidence_threshold: Optional[float] = None
     evidence_ids: Optional[List[str]] = None
     evidence_count: Optional[int] = None
+    confidence_threshold: Optional[float] = None
 
     @property
     def n_attempts(self) -> int:
@@ -242,6 +243,7 @@ class BoothResult:
             "detail": self.detail,
             "checker_failed": self.checker_failed,
             "comparator": self.comparator,
+            "confidence_threshold": self.confidence_threshold,
             "evidence_threshold": self.evidence_threshold,
             "evidence_ids": self.evidence_ids,
             "evidence_count": self.evidence_count,
@@ -613,6 +615,7 @@ def _evaluate(
             answer=attempt.answer,
             status=AMBIGUOUS,
             confidence=attempt.confidence,
+            confidence_threshold=threshold,
             attempts=attempts,
             ambiguous=True,
             interpretations=attempt.interpretations,
@@ -628,6 +631,7 @@ def _evaluate(
             answer=attempt.answer,
             status=status,
             confidence=attempt.confidence,
+            confidence_threshold=threshold,
             attempts=attempts,
             parsed=attempt.parsed,
         )
@@ -677,6 +681,7 @@ def _finalize_uncertain(attempts: List[Attempt], threshold: float) -> BoothResul
         answer=last_ok.answer if last_ok else None,
         status=UNCERTAIN,
         confidence=last_ok.confidence if last_ok else None,
+        confidence_threshold=threshold,
         attempts=attempts,
         parsed=last_ok.parsed if last_ok else None,
         detail=_uncertain_detail(attempts, threshold),
@@ -940,6 +945,7 @@ def check_with_evidence(
             status = ACCEPTED
             reason = None
             detail = None
+
         else:
             status = UNCERTAIN
             reason = INSUFFICIENT_SUPPORT
