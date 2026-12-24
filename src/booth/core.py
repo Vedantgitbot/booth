@@ -443,6 +443,12 @@ def _attempt_from_parsed(
         except (ValueError, OverflowError, RecursionError):
             return None, "'answer' could not be converted to a string"
 
+    # A lone surrogate (e.g. "\ud800") decodes fine but cannot be encoded as UTF-8.
+    try:
+        answer.encode("utf-8")
+    except UnicodeEncodeError:
+        return None, "'answer' contains characters that cannot be encoded as UTF-8"
+
     if isinstance(confidence, bool):  # bool is an int subclass, so check before float()
         return None, "'confidence' was a boolean, not a number"
     try:
