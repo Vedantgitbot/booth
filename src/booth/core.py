@@ -934,7 +934,7 @@ def check_with_evidence(
 
         support = scores["support"]
         contradiction = scores["contradiction"]
-        applied_evidence_threshold=evidence_threshold
+        applied_evidence_threshold:Optional[float] = evidence_threshold
         if contradiction >= contradiction_threshold:
             status = BLOCKED
             reason = EVIDENCE_CONTRADICTS
