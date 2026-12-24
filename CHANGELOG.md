@@ -9,6 +9,7 @@ Contributors are credited in the release their work shipped in.
 
 ### Fixed
 - An `answer` containing a lone surrogate (for example the JSON escape `\ud800`) was marked `ACCEPTED` although it cannot be encoded as UTF-8. It is now a parse failure for that attempt (`parse_ok=False`, error `'answer' contains characters that cannot be encoded as UTF-8`), so normal retry rules apply and a run with no good attempt is `UNCERTAIN`. A valid escaped pair such as `\ud83d\ude00` is still accepted. Covers the default parser, `parse_fn`, `check()` and `acheck()`. (#88)
+- **Coroutines returned by `call_fn` are now closed instead of leaking an unawaited-coroutine warning.** A synchronous wrapper around an async `call_fn` passed to `check()` — or an async wrapper in `acheck()` that returns an inner coroutine — is still recorded as a failed attempt (`call_failed=True`, `parse_failure`, `call_fn returned coroutine, expected str`) with the same `UNCERTAIN` result. Before, both emitted `RuntimeWarning: coroutine '...' was never awaited` when the coroutine was collected. Regression tests cover both entry points.
 
 ### Added
 - `check_with_evidence()` accepts a rich comparator dictionary with `support`, `contradiction`, and optional `neutral` scores. The keyword-only `contradiction_threshold=` defaults to `0.7`; contradiction takes precedence over support, all-neutral results are `UNCERTAIN`, and `BoothResult` exposes `evidence_contradiction` and the applied `contradiction_threshold`. Existing bool/float comparator behaviour is unchanged. Thanks @faatimamir. (#61, #86)
@@ -16,9 +17,11 @@ Contributors are credited in the release their work shipped in.
 
 ### Tests
 - Added rich comparator tests for support acceptance, contradiction precedence, separate thresholds, all-neutral evidence, invalid/missing scores, and threshold validation. (#61)
+- New `tests/test_v065_call_fn_coroutine.py`: `call_fn` wrappers that return a coroutine close it and emit no unawaited-coroutine warning, while the failed-attempt contract on `check()` and `acheck()` is unchanged.
 
 ### Docs
 - Updated TUTORIAL §§7.3–7.8 with the rich comparator return format, score validation, status mapping, and result fields. (#61)
+- TUTORIAL §6.1 notes that a coroutine returned by `call_fn` is closed.
 
 ### Examples
 - `examples/YashK2803_audit_record/`: stores `check_with_evidence()` results as audit records with `comparator=` and `evidence_ids=`, using a local Qwen3-4B judge through Hugging Face Transformers, with recorded results for one accepted and one blocked answer. The same model writes and judges the answers, and the judge scored only 1.0 and 0.0, so it shows the record format, not accuracy. Thanks @YashK2803. (#87)
