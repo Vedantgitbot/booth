@@ -7,6 +7,9 @@ Contributors are credited in the release their work shipped in.
 
 ## [Unreleased]
 
+### Fixed
+- An `answer` containing a lone surrogate (e.g. from a JSON `\ud800` escape) is now a parse failure instead of `ACCEPTED`, since it cannot be encoded as UTF-8; normal retry rules apply. (#88)
+
 ### Added
 - `check_with_evidence()` accepts a rich comparator dictionary with `support`, `contradiction`, and optional `neutral` scores. The keyword-only `contradiction_threshold=` defaults to `0.7`; contradiction takes precedence over support, all-neutral results are `UNCERTAIN`, and `BoothResult` exposes `evidence_contradiction` and the applied `contradiction_threshold`. Existing bool/float comparator behaviour is unchanged. Thanks @faatimamir. (#61, #86)
 - New evidence reasons: `EVIDENCE_CONTRADICTS` (`BLOCKED`) and `INSUFFICIENT_SUPPORT` (`UNCERTAIN`). (#61)
