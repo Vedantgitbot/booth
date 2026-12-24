@@ -1027,6 +1027,8 @@ def _call_fn_to_attempt(raw) -> Optional[Attempt]:
     """Failed Attempt for a non-str return from call_fn, or None if raw is a str."""
     if isinstance(raw, str):
         return None
+    if inspect.iscoroutine(raw):
+        raw.close()  # A sync wrapper can bypass the upfront async check.
     return Attempt(
         raw_text=repr(raw),
         answer=None,

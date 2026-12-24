@@ -690,6 +690,8 @@ A synchronous callable whose `__call__` happens to return an awaitable is intent
 
 Passing a synchronous `call_fn` to `acheck()` raises `TypeError`, and passing an async one to `check()` does as well, rather than returning an unawaited coroutine.
 
+A synchronous wrapper around an async function (such as `lambda prompt: async_client(prompt)`) passes that upfront check and returns a coroutine at run time. BOOTH closes the coroutine and records a failed attempt with `call_fn returned coroutine, expected str` (`call_failed=True`, `parse_failure`) instead of leaking an unawaited-coroutine warning.
+
 ---
 
 ## 6.2 Async `on_attempt`
