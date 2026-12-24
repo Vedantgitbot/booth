@@ -934,6 +934,7 @@ def check_with_evidence(
 
         support = scores["support"]
         contradiction = scores["contradiction"]
+        applied_evidence_threshold=evidence_threshold
         if contradiction >= contradiction_threshold:
             status = BLOCKED
             reason = EVIDENCE_CONTRADICTS
@@ -941,10 +942,12 @@ def check_with_evidence(
                 f"contradiction {contradiction} reached "
                 f"contradiction_threshold {contradiction_threshold}"
             )
+            applied_evidence_threshold=None
         elif support >= evidence_threshold:
             status = ACCEPTED
             reason = None
             detail = None
+
         else:
             status = UNCERTAIN
             reason = INSUFFICIENT_SUPPORT
@@ -960,7 +963,7 @@ def check_with_evidence(
             reason=reason,
             detail=detail,
             comparator=comparator_name,
-            evidence_threshold=evidence_threshold,
+            evidence_threshold=applied_evidence_threshold,
             evidence_ids=recorded_ids,
             evidence_count=evidence_count,
         )

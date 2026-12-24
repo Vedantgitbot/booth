@@ -608,7 +608,7 @@ def test_rich_comparator_contradiction_blocks_even_with_high_support():
     assert r.evidence_contradiction == 0.96
     assert r.confidence == 0.99
     assert r.confidence_threshold is None
-    assert r.evidence_threshold == 0.5
+    assert r.evidence_threshold is None
     assert r.contradiction_threshold == 0.7
 
 
