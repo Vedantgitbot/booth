@@ -720,6 +720,19 @@ def _validate_on_attempt_callable(on_attempt) -> None:
         raise TypeError(f"on_attempt must be callable, got {type(on_attempt).__name__}")
 
 
+def _reject_on_attempt_coroutine(result) -> None:
+    # A sync wrapper around an async callback can return a coroutine
+    # without running its body. Close it so no warning leaks, then fail
+    # loudly instead of silently skipping the callback.
+    if inspect.iscoroutine(result):
+        result.close()  # avoids a "never awaited" warning
+        raise TypeError(
+            "on_attempt returned a coroutine — pass a sync callback, or "
+            "use an async def callback with acheck() that awaits its own "
+            "work instead of returning a coroutine."
+        )
+
+
 def _validate_parse_fn_callable(parse_fn) -> None:
     if parse_fn is not None and not callable(parse_fn):
         raise TypeError(f"parse_fn must be callable, got {type(parse_fn).__name__}")
@@ -1117,7 +1130,8 @@ def check(
             attempt.validation_error = err
 
         if on_attempt is not None:
-            on_attempt(i, attempt)
+            callback_result = on_attempt(i, attempt)
+            _reject_on_attempt_coroutine(callback_result)
         attempts.append(attempt)
 
         result = _evaluate(attempts, attempt, i, threshold)
@@ -1180,9 +1194,10 @@ async def acheck(
 
         if on_attempt is not None:
             if _is_async_callable(on_attempt):
-                await on_attempt(i, attempt)
+                callback_result = await on_attempt(i, attempt)
             else:
-                on_attempt(i, attempt)
+                callback_result = on_attempt(i, attempt)
+            _reject_on_attempt_coroutine(callback_result)
         attempts.append(attempt)
 
         result = _evaluate(attempts, attempt, i, threshold)

@@ -711,6 +711,8 @@ result = await booth.acheck(call_llm, "What is the capital of France?", on_attem
 
 BOOTH awaits recognized asynchronous callbacks.
 
+A callback that returns a coroutine instead of doing its work — a sync wrapper around an async callback, or an async callback that returns an inner coroutine — has that coroutine closed and raises `TypeError`. Pass a sync callback, or use an `async def` callback with `acheck()` that awaits its work directly. Like any other callback error, this `TypeError` propagates and aborts the run after that attempt's model call.
+
 As with `check()` (§3.5), `on_attempt` must not raise: if it does (or an asynchronous callback fails when awaited), that exception propagates and aborts `acheck()`, even though the model call for that attempt has already been made, so the attempt's result is lost. Catch and handle the callback's own errors inside the callback.
 
 ---
