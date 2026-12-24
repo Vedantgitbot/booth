@@ -13,6 +13,7 @@ Contributors are credited in the release their work shipped in.
 ### Added
 - `check_with_evidence()` accepts a rich comparator dictionary with `support`, `contradiction`, and optional `neutral` scores. The keyword-only `contradiction_threshold=` defaults to `0.7`; contradiction takes precedence over support, all-neutral results are `UNCERTAIN`, and `BoothResult` exposes `evidence_contradiction` and the applied `contradiction_threshold`. Existing bool/float comparator behaviour is unchanged. Thanks @faatimamir. (#61, #86)
 - New evidence reasons: `EVIDENCE_CONTRADICTS` (`BLOCKED`) and `INSUFFICIENT_SUPPORT` (`UNCERTAIN`). (#61)
+- Threshold metadata on BoothResult: New optional fields `confidence_threshold` and `evidence_threshold` record the thresholds used by the respective checks. `check()` and `acheck()` populate `confidence_threshold` with the confidence threshold used for the run, including `UNCERTAIN` and `AMBIGUOUS` results. `check_with_evidence()` populates evidence_threshold when a numeric or rich comparator applies the evidence threshold; it remains `None` for boolean comparators and paths where the threshold is not applied. The other threshold field remains `None` for each respective API. Both fields default to `None` on manually constructed `BoothResult` instances and are included in `to_dict()`.
 
 ### Tests
 - Added rich comparator tests for support acceptance, contradiction precedence, separate thresholds, all-neutral evidence, invalid/missing scores, and threshold validation. (#61)

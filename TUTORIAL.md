@@ -1005,6 +1005,7 @@ result.comparator
 result.evidence_threshold
 result.evidence_ids
 result.evidence_count
+result.confidence_threshold
 ```
 
 ---
@@ -1799,6 +1800,7 @@ result.comparator
 result.evidence_threshold
 result.evidence_ids
 result.evidence_count
+result.confidence_threshold
 ```
 
 ## Strict accessors
