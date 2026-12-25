@@ -478,9 +478,15 @@ def _attempt_from_parsed(
     interpretations = parsed.get("interpretations") or []
     if not isinstance(interpretations, list):
         interpretations = []
-    interpretations = [str(i) for i in interpretations]
+    try:
+        interpretations = [str(i) for i in interpretations]
+    except (ValueError, OverflowError, RecursionError):
+        return None, "'interpretations' could not be converted to strings"
     chosen = parsed.get("chosen_interpretation")
-    chosen = str(chosen) if chosen is not None else None  # keep falsy values like 0
+    try:
+        chosen = str(chosen) if chosen is not None else None  # keep falsy values like 0
+    except (ValueError, OverflowError, RecursionError):
+        return None, "'chosen_interpretation' could not be converted to a string"
 
     return Attempt(
         raw_text=raw_text,
