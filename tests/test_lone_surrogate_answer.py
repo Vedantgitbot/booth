@@ -1,6 +1,9 @@
 """A lone surrogate in 'answer' decodes as JSON but cannot be encoded as UTF-8 (#88)."""
 
 import asyncio
+import json
+
+import pytest
 
 import booth
 
@@ -53,3 +56,61 @@ def test_acheck_rejects_lone_surrogate():
     r = asyncio.run(booth.acheck(call_fn, "q", max_retries=0))
     assert r.status == booth.UNCERTAIN
     assert r.attempts[0].error == MSG
+
+
+def _run(use_async: bool, reply: str, **kwargs):
+    if use_async:
+        async def call_fn(p):
+            return reply
+
+        return asyncio.run(booth.acheck(call_fn, "q", max_retries=0, **kwargs))
+    return booth.check(lambda p: reply, "q", max_retries=0, **kwargs)
+
+
+@pytest.mark.parametrize("use_async", [False, True])
+@pytest.mark.parametrize("parse_fn", [None, json.loads])
+@pytest.mark.parametrize("ambiguous", [False, True])
+def test_lone_surrogate_in_interpretations_is_rejected(use_async, parse_fn, ambiguous):
+    raw = (
+        f'{{"answer":"Paris","confidence":0.9,"ambiguous":{str(ambiguous).lower()},'
+        '"interpretations":["ok","\\ud800"]}'
+    )
+    msg = "'interpretations' contains characters that cannot be encoded as UTF-8"
+
+    r = _run(use_async, raw, parse_fn=parse_fn)
+    assert r.status == booth.UNCERTAIN
+    assert r.attempts[0].parse_ok is False
+    assert r.attempts[0].error == msg
+
+
+@pytest.mark.parametrize("use_async", [False, True])
+@pytest.mark.parametrize("parse_fn", [None, json.loads])
+@pytest.mark.parametrize("ambiguous", [False, True])
+def test_lone_surrogate_in_chosen_interpretation_is_rejected(use_async, parse_fn, ambiguous):
+    raw = (
+        f'{{"answer":"Paris","confidence":0.9,"ambiguous":{str(ambiguous).lower()},'
+        '"chosen_interpretation":"\\ud800"}'
+    )
+    msg = "'chosen_interpretation' contains characters that cannot be encoded as UTF-8"
+
+    r = _run(use_async, raw, parse_fn=parse_fn)
+    assert r.status == booth.UNCERTAIN
+    assert r.attempts[0].parse_ok is False
+    assert r.attempts[0].error == msg
+
+
+@pytest.mark.parametrize("use_async", [False, True])
+@pytest.mark.parametrize("parse_fn", [None, json.loads])
+def test_valid_emoji_and_non_english_in_interpretations_accepted(use_async, parse_fn):
+    raw = (
+        '{"answer":"Paris","confidence":0.9,'
+        '"interpretations":["\\ud83d\\ude00","city 😀","東京","पेरिस","café"],'
+        '"chosen_interpretation":"\\ud83d\\ude00 東京 पेरिस café 😀"}'
+    )
+    r = _run(use_async, raw, parse_fn=parse_fn)
+    assert r.status == booth.ACCEPTED
+    assert r.attempts[0].interpretations == ["\U0001F600", "city 😀", "東京", "पेरिस", "café"]
+    assert r.attempts[0].chosen_interpretation == "\U0001F600 東京 पेरिस café 😀"
+    for item in r.attempts[0].interpretations:
+        item.encode("utf-8")
+    r.attempts[0].chosen_interpretation.encode("utf-8")
