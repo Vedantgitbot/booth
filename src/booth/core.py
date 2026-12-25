@@ -492,11 +492,21 @@ def _attempt_from_parsed(
         interpretations = [str(i) for i in interpretations]
     except (ValueError, OverflowError, RecursionError):
         return None, "'interpretations' could not be converted to strings"
+    try:
+        for item in interpretations:
+            item.encode("utf-8")
+    except UnicodeEncodeError:
+        return None, "'interpretations' contains characters that cannot be encoded as UTF-8"
     chosen = parsed.get("chosen_interpretation")
     try:
         chosen = str(chosen) if chosen is not None else None  # keep falsy values like 0
     except (ValueError, OverflowError, RecursionError):
         return None, "'chosen_interpretation' could not be converted to a string"
+    if chosen is not None:
+        try:
+            chosen.encode("utf-8")
+        except UnicodeEncodeError:
+            return None, "'chosen_interpretation' contains characters that cannot be encoded as UTF-8"
 
     return Attempt(
         raw_text=raw_text,
