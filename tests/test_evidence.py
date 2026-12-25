@@ -198,6 +198,49 @@ def test_non_numeric_return_is_uncertain():
     print("PASS: non-numeric, non-bool compare_fn return -> UNCERTAIN, no crash")
 
 
+def test_huge_int_return_is_invalid_score_and_ordinary_scores_unchanged():
+    for huge in (10**400, -(10**400), 10**5000):
+        r = bth.check_with_evidence(
+            answer="Paris",
+            evidence=["France's capital city is Paris."],
+            compare_fn=lambda a, e, v=huge: v,
+            comparator="huge_int_scorer",
+            evidence_ids=["doc-1"],
+        )
+        assert r.answer == "Paris"
+        assert r.status == bth.UNCERTAIN
+        assert r.ok is False
+        assert r.confidence is None
+        assert r.evidence_agreement is None
+        assert r.reason == bth.INVALID_SCORE
+        assert r.checker_failed is True
+        assert r.detail == "compare_fn returned a value too large to convert to float"
+        assert r.comparator == "huge_int_scorer"
+        assert r.evidence_threshold is None
+        assert r.evidence_ids == ["doc-1"]
+        assert r.evidence_count == 1
+
+    # Ordinary int and float scores remain unchanged.
+    accepted_int = bth.check_with_evidence("Paris", ["Paris"], lambda a, e: 1)
+    assert accepted_int.status == bth.ACCEPTED
+    assert accepted_int.confidence == 1.0
+    assert accepted_int.reason is None
+
+    blocked_int = bth.check_with_evidence("Paris", ["Paris"], lambda a, e: 0)
+    assert blocked_int.status == bth.BLOCKED
+    assert blocked_int.confidence == 0.0
+    assert blocked_int.reason == bth.EVIDENCE_DISAGREES
+
+    out_of_range_int = bth.check_with_evidence("Paris", ["Paris"], lambda a, e: 2)
+    assert out_of_range_int.status == bth.UNCERTAIN
+    assert out_of_range_int.reason == bth.INVALID_SCORE
+
+    accepted_float = bth.check_with_evidence("Paris", ["Paris"], lambda a, e: 0.85)
+    assert accepted_float.status == bth.ACCEPTED
+    assert accepted_float.confidence == 0.85
+    print("PASS: huge int compare_fn return -> UNCERTAIN / INVALID_SCORE, ordinary scores unchanged")
+
+
 def test_invalid_evidence_threshold_raises():
     try:
         bth.check_with_evidence("Paris", ["evidence"], strict_bool_compare, evidence_threshold=1.5)
@@ -586,6 +629,7 @@ if __name__ == "__main__":
     test_compare_fn_exception_is_uncertain_not_raised()
     test_out_of_range_float_is_uncertain_not_clamped()
     test_non_numeric_return_is_uncertain()
+    test_huge_int_return_is_invalid_score_and_ordinary_scores_unchanged()
     test_invalid_evidence_threshold_raises()
     test_result_fields_are_path_b_defaults()
     test_threshold_and_evidence_threshold_are_independent()
