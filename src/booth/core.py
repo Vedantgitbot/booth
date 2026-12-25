@@ -418,6 +418,16 @@ def _duplicate_keys_error(duplicate_keys: Sequence[str]) -> str:
     return f"JSON object has duplicate keys: {shown}{more}"
 
 
+def _diagnostic_repr(value: Any) -> str:
+    """Represent a rejected value without letting its repr mask a parse error."""
+    try:
+        return repr(value)
+    except Exception:
+        # A custom parse_fn may return nested huge integers or objects
+        # whose __repr__ raises. The diagnostic must not raise in turn.
+        return "<unrepresentable value>"
+
+
 def _attempt_from_parsed(
     parsed, raw_text: str, duplicate_keys: Sequence[str] = ()
 ) -> Tuple[Optional[Attempt], Optional[str]]:
@@ -458,7 +468,7 @@ def _attempt_from_parsed(
     except OverflowError:
         return None, "'confidence' could not be converted to a float: value too large"
     except (TypeError, ValueError):
-        return None, f"'confidence' could not be converted to a float: {confidence!r}"
+        return None, f"'confidence' could not be converted to a float: {_diagnostic_repr(confidence)}"
     if not 0.0 <= confidence <= 1.0:
         return None, f"'confidence' {confidence} is out of the [0.0, 1.0] range"
 
@@ -468,7 +478,7 @@ def _attempt_from_parsed(
     else:
         coerced = _coerce_ambiguous(raw_ambiguous)
         if coerced is None:
-            return None, f"'ambiguous' had an unrecognized value: {raw_ambiguous!r}"
+            return None, f"'ambiguous' had an unrecognized value: {_diagnostic_repr(raw_ambiguous)}"
         ambiguous = coerced
 
     # A blank answer is fine when ambiguous, the interpretations carry the content.
