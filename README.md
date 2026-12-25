@@ -29,6 +29,7 @@
 
 <p align="center">
   <a href="https://github.com/Vedantgitbot/booth/blob/main/TUTORIAL.md"><strong>Tutorial</strong></a> &bull;
+  <a href="https://github.com/Vedantgitbot/booth/blob/main/COOKBOOK.md"><strong>Cookbook</strong></a> &bull;
   <a href="https://github.com/Vedantgitbot/booth/blob/main/USECASES.md"><strong>Use Cases</strong></a> &bull;
   <a href="https://github.com/Vedantgitbot/booth/blob/main/CHANGELOG.md"><strong>Changelog</strong></a> &bull;
   <a href="https://github.com/Vedantgitbot/booth/blob/main/CONTRIBUTING.md"><strong>Contributing</strong></a> &bull;
@@ -351,6 +352,7 @@ To contribute an integration, see the [open call for provider examples](https://
 | Resource | What it covers |
 | :--- | :--- |
 | [Tutorial](https://github.com/Vedantgitbot/booth/blob/main/TUTORIAL.md) | Reference for BOOTH's functions, types, properties, and methods. |
+| [Cookbook](https://github.com/Vedantgitbot/booth/blob/main/COOKBOOK.md) | Complete recipes for RAG, async, agents, auditing, and failure handling. |
 | [Use Cases](https://github.com/Vedantgitbot/booth/blob/main/USECASES.md) | Where BOOTH fits in your architecture, and where it does not. |
 | [Changelog](https://github.com/Vedantgitbot/booth/blob/main/CHANGELOG.md) | Releases, bug fixes, and API changes. |
 | [Examples](https://github.com/Vedantgitbot/booth/tree/main/examples) | Runnable integrations with documented results. |
