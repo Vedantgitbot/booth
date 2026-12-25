@@ -998,6 +998,16 @@ def check_with_evidence(
                 evidence_ids=recorded_ids,
                 evidence_count=evidence_count,
             )
+        except OverflowError:
+            return BoothResult(
+                answer=answer, status=UNCERTAIN, confidence=None,
+                reason=INVALID_SCORE,
+                detail="compare_fn returned a value too large to convert to float",
+                comparator=comparator_name,
+                evidence_threshold=None,
+                evidence_ids=recorded_ids,
+                evidence_count=evidence_count,
+            )
         if not 0.0 <= score <= 1.0:
             return BoothResult(
                 answer=answer, status=UNCERTAIN, confidence=None,
