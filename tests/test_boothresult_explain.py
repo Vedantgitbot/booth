@@ -309,27 +309,3 @@ def test_explain_manual_evidence_without_thresholds():
         "BLOCKED | method=evidence | reason=EVIDENCE_CONTRADICTS "
         "| evidence_agreement=0.3 | evidence_contradiction=0.8"
     )
-
-
-if __name__ == "__main__":
-    test_explain_accepted_confidence()
-    test_explain_repaired()
-    test_explain_ambiguous()
-    test_explain_uncertain_low_confidence()
-    test_explain_parse_failure()
-    test_explain_validation_failure()
-    test_explain_call_failure()
-    test_explain_float_comparator_accepted()
-    test_explain_float_comparator_blocked()
-    test_explain_bool_comparator_accepted_no_threshold()
-    test_explain_bool_comparator_blocked_no_threshold()
-    test_explain_dict_comparator_accepted()
-    test_explain_dict_comparator_contradiction_blocked()
-    test_explain_no_evidence()
-    test_explain_insufficient_support()
-    test_explain_compare_failed()
-    test_explain_invalid_score()
-    test_explain_acheck()
-    test_explain_manual_confidence_without_threshold()
-    test_explain_manual_evidence_without_thresholds()
-    print("\nAll BoothResult.explain() smoke tests passed.")
