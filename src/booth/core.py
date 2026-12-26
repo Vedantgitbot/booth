@@ -248,7 +248,7 @@ class BoothResult:
             "evidence_count": self.evidence_count,
         }
 
-    def _join_explain_field(self, parts, **fields) -> str:
+    def _join_explain_field(self, parts, **fields) -> None:
         chunk = []
         for name, value in fields.items():
             if name == "threshold":
