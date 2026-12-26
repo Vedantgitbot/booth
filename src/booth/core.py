@@ -109,9 +109,8 @@ def _coerce_ambiguous(raw) -> Optional[bool]:
 
 def _is_async_callable(fn) -> bool:
     """async def, a partial of one, or an object with async def __call__."""
-    return (
-        inspect.iscoroutinefunction(fn)
-        or inspect.iscoroutinefunction(getattr(fn, "__call__", None))
+    return inspect.iscoroutinefunction(fn) or inspect.iscoroutinefunction(
+        getattr(fn, "__call__", None)
     )
 
 
@@ -249,6 +248,48 @@ class BoothResult:
             "evidence_count": self.evidence_count,
         }
 
+    def _join_explain_field(self, parts, **fields) -> str:
+        chunk = []
+        for name, value in fields.items():
+            if name == "threshold":
+                if value is not None:
+                    chunk.append(f"(threshold={value})")
+            else:
+                chunk.append(f"{name}={value}")
+        parts.append(" ".join(chunk))
+
+    def explain(self) -> str:
+        """Return a short human-readable summary of this result.
+        The format is intended for humans and may change between versions.
+        """
+        parts=[self.status]
+        self._join_explain_field(parts, method=self.method)
+
+        if self.reason is not None:
+            self._join_explain_field(parts, reason=self.reason)
+
+        if self.evidence_agreement is not None:
+            self._join_explain_field(
+                parts,
+                evidence_agreement=self.evidence_agreement,
+                threshold=self.evidence_threshold,
+            )
+
+        elif self.confidence is not None:
+            self._join_explain_field(
+                parts,
+                confidence=self.confidence,
+                threshold=self.confidence_threshold,
+            )
+
+        if self.evidence_contradiction is not None:
+            self._join_explain_field(
+                parts,
+                evidence_contradiction=self.evidence_contradiction,
+                threshold=self.contradiction_threshold,
+            )
+        return " | ".join(parts)
+
 
 def _resolve_suffix(suffix: Optional[str]) -> str:
     """None means the default. Anything else must be a real, non-blank string."""
@@ -270,7 +311,7 @@ def _build_retry_prompt(
 ) -> str:
     return (
         f"{original_prompt.rstrip()}\n\n"
-        f"On a previous attempt you answered: \"{previous.answer}\" "
+        f'On a previous attempt you answered: "{previous.answer}" '
         f"with confidence {previous.confidence}.\n"
         f"Reconsider carefully. If that answer is correct, restate it. "
         f"If it is wrong, give the corrected answer."
@@ -306,7 +347,7 @@ def _build_validation_failure_prompt(
 ) -> str:
     return (
         f"{original_prompt.rstrip()}\n\n"
-        f"Your previous answer was: \"{previous.answer}\"\n\n"
+        f'Your previous answer was: "{previous.answer}"\n\n'
         f"That answer failed validation: {previous.validation_error}\n\n"
         f"Reconsider carefully and provide a corrected answer that "
         f"satisfies the validation requirement."
@@ -468,7 +509,10 @@ def _attempt_from_parsed(
     except OverflowError:
         return None, "'confidence' could not be converted to a float: value too large"
     except (TypeError, ValueError):
-        return None, f"'confidence' could not be converted to a float: {_diagnostic_repr(confidence)}"
+        return (
+            None,
+            f"'confidence' could not be converted to a float: {_diagnostic_repr(confidence)}",
+        )
     if not 0.0 <= confidence <= 1.0:
         return None, f"'confidence' {confidence} is out of the [0.0, 1.0] range"
 
@@ -478,7 +522,10 @@ def _attempt_from_parsed(
     else:
         coerced = _coerce_ambiguous(raw_ambiguous)
         if coerced is None:
-            return None, f"'ambiguous' had an unrecognized value: {_diagnostic_repr(raw_ambiguous)}"
+            return (
+                None,
+                f"'ambiguous' had an unrecognized value: {_diagnostic_repr(raw_ambiguous)}",
+            )
         ambiguous = coerced
 
     # A blank answer is fine when ambiguous, the interpretations carry the content.
@@ -496,7 +543,10 @@ def _attempt_from_parsed(
         for item in interpretations:
             item.encode("utf-8")
     except UnicodeEncodeError:
-        return None, "'interpretations' contains characters that cannot be encoded as UTF-8"
+        return (
+            None,
+            "'interpretations' contains characters that cannot be encoded as UTF-8",
+        )
     chosen = parsed.get("chosen_interpretation")
     try:
         chosen = str(chosen) if chosen is not None else None  # keep falsy values like 0
@@ -506,18 +556,24 @@ def _attempt_from_parsed(
         try:
             chosen.encode("utf-8")
         except UnicodeEncodeError:
-            return None, "'chosen_interpretation' contains characters that cannot be encoded as UTF-8"
+            return (
+                None,
+                "'chosen_interpretation' contains characters that cannot be encoded as UTF-8",
+            )
 
-    return Attempt(
-        raw_text=raw_text,
-        answer=answer,
-        confidence=confidence,
-        parse_ok=True,
-        ambiguous=ambiguous,
-        interpretations=interpretations,
-        chosen_interpretation=chosen,
-        parsed=parsed,
-    ), None
+    return (
+        Attempt(
+            raw_text=raw_text,
+            answer=answer,
+            confidence=confidence,
+            parse_ok=True,
+            ambiguous=ambiguous,
+            interpretations=interpretations,
+            chosen_interpretation=chosen,
+            parsed=parsed,
+        ),
+        None,
+    )
 
 
 def _failed_parse_attempt(raw_text: str, error: str) -> Attempt:
@@ -543,12 +599,18 @@ def _truncate_raw_text(raw_text: str, limit: int) -> str:
 
 def _attempt_from_parsed_response(parsed, raw_text: str) -> Attempt:
     attempt, error = _attempt_from_parsed(parsed, raw_text)
-    return attempt if attempt is not None else _failed_parse_attempt(raw_text, error or "invalid parsed response")
+    return (
+        attempt
+        if attempt is not None
+        else _failed_parse_attempt(raw_text, error or "invalid parsed response")
+    )
 
 
 def _parse_response(raw_text: str) -> Attempt:
     if _exceeds_json_nesting_limit(raw_text):
-        return _failed_parse_attempt(raw_text, "JSON nesting exceeds the safe parser limit")
+        return _failed_parse_attempt(
+            raw_text, "JSON nesting exceeds the safe parser limit"
+        )
 
     # The last valid top-level object wins; nested ones are never candidates.
     # If none is valid, the error describes the last one. An object with a repeated
@@ -620,7 +682,9 @@ def _run_validator(
         if _is_boolish(passed) and (message is None or isinstance(message, str)):
             passed = bool(passed)
             if message is None:
-                message = None if passed else "Validator returned False (no message provided)"
+                message = (
+                    None if passed else "Validator returned False (no message provided)"
+                )
             return passed, message
 
     return False, (
@@ -651,7 +715,11 @@ def _evaluate(
     if attempt.parse_ok and not attempt.passed_validation:
         return None
 
-    if attempt.parse_ok and attempt.confidence is not None and attempt.confidence >= threshold:
+    if (
+        attempt.parse_ok
+        and attempt.confidence is not None
+        and attempt.confidence >= threshold
+    ):
         status = ACCEPTED if attempt_index == 0 else REPAIRED
         return BoothResult(
             answer=attempt.answer,
@@ -733,9 +801,7 @@ def _validate_max_response_chars(max_response_chars: Optional[int]) -> None:
             f"{type(max_response_chars).__name__}"
         )
     if max_response_chars < 1:
-        raise ValueError(
-            f"max_response_chars must be >= 1, got {max_response_chars}"
-        )
+        raise ValueError(f"max_response_chars must be >= 1, got {max_response_chars}")
 
 
 def _validate_call_args(prompt, call_fn) -> None:
@@ -786,9 +852,13 @@ def _validate_validator_callable(validator) -> None:
         )
 
 
-def _validate_evidence_args(evidence_threshold: float, contradiction_threshold: float) -> None:
+def _validate_evidence_args(
+    evidence_threshold: float, contradiction_threshold: float
+) -> None:
     # bool is rejected: True/False as a threshold is almost certainly a mistake.
-    if isinstance(evidence_threshold, bool) or not isinstance(evidence_threshold, (int, float)):
+    if isinstance(evidence_threshold, bool) or not isinstance(
+        evidence_threshold, (int, float)
+    ):
         raise TypeError(
             f"evidence_threshold must be a real number, got {type(evidence_threshold).__name__}"
         )
@@ -796,7 +866,9 @@ def _validate_evidence_args(evidence_threshold: float, contradiction_threshold: 
         raise ValueError(
             f"evidence_threshold must be between 0.0 and 1.0, got {evidence_threshold}"
         )
-    if isinstance(contradiction_threshold, bool) or not isinstance(contradiction_threshold, (int, float)):
+    if isinstance(contradiction_threshold, bool) or not isinstance(
+        contradiction_threshold, (int, float)
+    ):
         raise TypeError(
             f"contradiction_threshold must be a real number, got {type(contradiction_threshold).__name__}"
         )
@@ -867,25 +939,30 @@ def check_with_evidence(
             raise TypeError("evidence_ids must contain only strings")
 
     if comparator is not None and not isinstance(comparator, str):
-        raise TypeError(f"comparator must be a str or None, got {type(comparator).__name__}")
+        raise TypeError(
+            f"comparator must be a str or None, got {type(comparator).__name__}"
+        )
 
     comparator_name = (
-        comparator
-        if comparator is not None
-        else getattr(compare_fn, "__name__", None)
+        comparator if comparator is not None else getattr(compare_fn, "__name__", None)
     )
 
     if not answer or not answer.strip():
         if recorded_ids is not None:
             evidence_seq = _materialize_evidence(evidence)
-            evidence_length = len(evidence_seq) if hasattr(evidence_seq, "__len__") else 0
+            evidence_length = (
+                len(evidence_seq) if hasattr(evidence_seq, "__len__") else 0
+            )
             if len(recorded_ids) != evidence_length:
                 raise ValueError(
                     f"evidence_ids length ({len(recorded_ids)}) does not match evidence length ({evidence_length})"
                 )
         return BoothResult(
-            answer=None, status=UNCERTAIN, confidence=None,
-            reason=EMPTY_ANSWER, detail="answer was empty or whitespace-only",
+            answer=None,
+            status=UNCERTAIN,
+            confidence=None,
+            reason=EMPTY_ANSWER,
+            detail="answer was empty or whitespace-only",
             comparator=comparator_name,
             evidence_threshold=None,
             evidence_ids=recorded_ids,
@@ -905,8 +982,11 @@ def check_with_evidence(
                 f"evidence_ids length ({len(recorded_ids)}) does not match evidence length (0)"
             )
         return BoothResult(
-            answer=answer, status=UNCERTAIN, confidence=None,
-            reason=NO_EVIDENCE, detail="evidence sequence was empty",
+            answer=answer,
+            status=UNCERTAIN,
+            confidence=None,
+            reason=NO_EVIDENCE,
+            detail="evidence sequence was empty",
             comparator=comparator_name,
             evidence_threshold=None,
             evidence_ids=recorded_ids,
@@ -923,8 +1003,11 @@ def check_with_evidence(
         raw_result = compare_fn(answer, evidence_seq)
     except Exception as e:
         return BoothResult(
-            answer=answer, status=UNCERTAIN, confidence=None,
-            reason=COMPARE_FAILED, detail=f"{type(e).__name__}: {str(e)[:200]}",
+            answer=answer,
+            status=UNCERTAIN,
+            confidence=None,
+            reason=COMPARE_FAILED,
+            detail=f"{type(e).__name__}: {str(e)[:200]}",
             comparator=comparator_name,
             evidence_threshold=None,
             evidence_ids=recorded_ids,
@@ -949,7 +1032,9 @@ def check_with_evidence(
         for key in required + (("neutral",) if "neutral" in raw_result else ()):
             if key not in raw_result or _is_boolish(raw_result[key]):
                 return BoothResult(
-                    answer=answer, status=UNCERTAIN, confidence=None,
+                    answer=answer,
+                    status=UNCERTAIN,
+                    confidence=None,
                     reason=INVALID_SCORE,
                     detail=f"compare_fn result is missing a valid '{key}' score",
                     comparator=comparator_name,
@@ -962,7 +1047,9 @@ def check_with_evidence(
                 value = float("nan")
             if not math.isfinite(value) or not 0.0 <= value <= 1.0:
                 return BoothResult(
-                    answer=answer, status=UNCERTAIN, confidence=None,
+                    answer=answer,
+                    status=UNCERTAIN,
+                    confidence=None,
                     reason=INVALID_SCORE,
                     detail=f"compare_fn result '{key}' score must be in [0.0, 1.0]",
                     comparator=comparator_name,
@@ -1016,7 +1103,9 @@ def check_with_evidence(
             score = float(raw_result)
         except (TypeError, ValueError):
             return BoothResult(
-                answer=answer, status=UNCERTAIN, confidence=None,
+                answer=answer,
+                status=UNCERTAIN,
+                confidence=None,
                 reason=INVALID_SCORE,
                 detail=f"compare_fn returned a non-numeric value: {raw_result!r}",
                 comparator=comparator_name,
@@ -1026,7 +1115,9 @@ def check_with_evidence(
             )
         except OverflowError:
             return BoothResult(
-                answer=answer, status=UNCERTAIN, confidence=None,
+                answer=answer,
+                status=UNCERTAIN,
+                confidence=None,
                 reason=INVALID_SCORE,
                 detail="compare_fn returned a value too large to convert to float",
                 comparator=comparator_name,
@@ -1036,7 +1127,9 @@ def check_with_evidence(
             )
         if not 0.0 <= score <= 1.0:
             return BoothResult(
-                answer=answer, status=UNCERTAIN, confidence=None,
+                answer=answer,
+                status=UNCERTAIN,
+                confidence=None,
                 reason=INVALID_SCORE,
                 detail=f"compare_fn returned {score}, outside the [0.0, 1.0] range",
                 comparator=comparator_name,
@@ -1047,7 +1140,8 @@ def check_with_evidence(
         applied_threshold = evidence_threshold
         passed = score >= evidence_threshold
         block_detail = (
-            None if passed
+            None
+            if passed
             else f"score {score} below evidence_threshold {evidence_threshold}"
         )
 
