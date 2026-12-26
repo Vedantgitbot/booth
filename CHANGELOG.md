@@ -20,6 +20,7 @@ Contributors are credited in the release their work shipped in.
 - `check_with_evidence()` accepts a rich comparator dictionary with `support`, `contradiction`, and optional `neutral` scores. The keyword-only `contradiction_threshold=` defaults to `0.7`; contradiction takes precedence over support, all-neutral results are `UNCERTAIN`, and `BoothResult` exposes `evidence_contradiction` and the applied `contradiction_threshold`. Existing bool/float comparator behaviour is unchanged. Thanks @faatimamir. (#61, #86)
 - New evidence reasons: `EVIDENCE_CONTRADICTS` (`BLOCKED`) and `INSUFFICIENT_SUPPORT` (`UNCERTAIN`). (#61)
 - Confidence Threshold field on `BoothResult`: Adds a new optional `confidence_threshold` field to record the confidence threshold used by `check()` and `acheck()`, including for `UNCERTAIN` and `AMBIGUOUS` results. This field remains `None` for results returned by `check_with_evidence()`, and for manually constructed `BoothResult` instances. It is included in `to_dict()`. Thanks @YashK2803. (#92, #94)
+- `BoothResult.explain()` returns a single-line, human-readable summary of a result using its stored fields: `status`, `method`, `reason` (when set), and the applicable score(s) and threshold(s) (`confidence`, `evidence_agreement`, and `evidence_contradiction`). Numbers are printed as stored without rounding, evidence results do not duplicate their score as `confidence`, boolean comparators omit (`threshold=...`), and `answer`, `raw_text`, `detail`, and attempt counts are excluded. The method makes no model or comparator calls, changes no decisions. (#107)
 
 ### Tests
 - Added rich comparator tests for support acceptance, contradiction precedence, separate thresholds, all-neutral evidence, invalid/missing scores, and threshold validation. (#61)
@@ -28,6 +29,7 @@ Contributors are credited in the release their work shipped in.
 - New `tests/test_confidence_threshold.py`: `confidence_threshold` on every `check()` and `acheck()` status with default and custom thresholds, `None` on `check_with_evidence()` results and hand-built results, and in `to_dict()`. (#94)
 - New `tests/test_lone_surrogate_answer.py`: a lone surrogate in `answer` is a parse failure on the default parser, `parse_fn`, `check()` and `acheck()`, while escaped pairs and non-English text are still accepted. (#89)
 - New `tests/test_v065_regressions.py`: the rich comparator thresholds pinned at their exact boundaries, the exact `detail` text, and the dict versus scalar status difference. Closes the two boundary gaps [qikly](https://github.com/gal-a/qikly) found in #86.
+- New `tests/test_boothresult_explain.py`: exact-string tests for `BoothResult.explain()` covering `ACCEPTED`, `REPAIRED`, `AMBIGUOUS`, `BLOCKED`, and `UNCERTAIN`; parse, validation, and call failures; float, boolean, and dict comparators; `NO_EVIDENCE` versus `INSUFFICIENT_SUPPORT`; checker failures (`COMPARE_FAILED` and `INVALID_SCORE`); `acheck()`; and manually constructed `BoothResult` instances with no thresholds. (#107)
 
 ### Docs
 - Updated TUTORIAL §§7.3–7.8 with the rich comparator return format, score validation, status mapping, and result fields. (#61)
