@@ -262,7 +262,7 @@ class BoothResult:
         """Return a short human-readable summary of this result.
         The format is intended for humans and may change between versions.
         """
-        parts=[self.status]
+        parts = [self.status]
         self._join_explain_field(parts, method=self.method)
 
         if self.reason is not None:
