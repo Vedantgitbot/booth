@@ -248,6 +248,48 @@ class BoothResult:
             "evidence_ids": self.evidence_ids,
             "evidence_count": self.evidence_count,
         }
+    
+    def _join_explain_field(self, parts, **fields) -> None:
+        chunk = []
+        for name, value in fields.items():
+            if name == "threshold":
+                if value is not None:
+                    chunk.append(f"(threshold={value})")
+            else:
+                chunk.append(f"{name}={value}")
+        parts.append(" ".join(chunk))
+
+    def explain(self) -> str:
+        """Return a short human-readable summary of this result.
+        The format is intended for humans and may change between versions.
+        """
+        parts = [self.status]
+        self._join_explain_field(parts, method=self.method)
+
+        if self.reason is not None:
+            self._join_explain_field(parts, reason=self.reason)
+
+        if self.evidence_agreement is not None:
+            self._join_explain_field(
+                parts,
+                evidence_agreement=self.evidence_agreement,
+                threshold=self.evidence_threshold,
+            )
+
+        elif self.confidence is not None:
+            self._join_explain_field(
+                parts,
+                confidence=self.confidence,
+                threshold=self.confidence_threshold,
+            )
+
+        if self.evidence_contradiction is not None:
+            self._join_explain_field(
+                parts,
+                evidence_contradiction=self.evidence_contradiction,
+                threshold=self.contradiction_threshold,
+            )
+        return " | ".join(parts)
 
 
 def _resolve_suffix(suffix: Optional[str]) -> str:
