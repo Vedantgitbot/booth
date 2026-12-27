@@ -142,7 +142,7 @@ booth.check("not_callable", "What is the capital of France?")
 
 If `call_fn` itself raises while BOOTH is running (a bad API key, a retired model name, a network error), BOOTH does not propagate the exception. It records the error on the attempt, retries if retries remain, and returns a normal `UNCERTAIN` result. Use `result.call_failed` (§17.1) to tell that apart from a model that simply answered badly.
 
-If `call_fn` returns something that is not a string (`None`, a dictionary, a list), that is also a call failure, not a parse failure. If your provider gives you a dictionary, return `json.dumps(d)`, or return the raw string and decode it in `parse_fn`.
+If `call_fn` returns something that is not a string (`None`, a dictionary, a list), that is also a call failure, not a parse failure. If your provider gives you a dictionary, return `json.dumps(d)`, or return the raw string and decode it in `parse_fn`. If `repr()` on the returned value itself raises (for example a broken `__repr__` or an integer beyond Python's decimal display limit), the attempt is still recorded as a call failure and `raw_text` is `<unrepresentable value>`.
 
 ---
 
@@ -1176,7 +1176,7 @@ for index, attempt in enumerate(result.attempts):
 
 ## `Attempt.raw_text`
 
-The raw text returned by the model (or, for a raised `call_fn`, `"<ExceptionType>: <message>"`; for a non-string return, its `repr`).
+The raw text returned by the model (or, for a raised `call_fn`, `"<ExceptionType>: <message>"`; for a non-string return, its `repr`, or `<unrepresentable value>` if `repr` raises).
 
 ## `Attempt.answer`
 

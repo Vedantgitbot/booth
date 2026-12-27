@@ -1127,7 +1127,7 @@ def _call_fn_to_attempt(raw) -> Optional[Attempt]:
     if inspect.iscoroutine(raw):
         raw.close()  # A sync wrapper can bypass the upfront async check.
     return Attempt(
-        raw_text=repr(raw),
+        raw_text=_diagnostic_repr(raw),
         answer=None,
         confidence=None,
         parse_ok=False,
