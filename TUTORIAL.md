@@ -1,6 +1,6 @@
 # BOOTH Tutorial
 
-A practical guide to BOOTH's public API and how each function, type, property, and method works. This version documents `v0.6.4`.
+A practical guide to BOOTH's public API and how each function, type, property, and method works. This version documents `v0.6.4`. The rich comparator (dictionary results, `contradiction_threshold`, and the two new reason codes) and `BoothResult.confidence_threshold` are **Unreleased**: they describe the main branch, not the published `v0.6.4` package.
 
 BOOTH is a lightweight checkpoint layer for LLM outputs. It takes an LLM call, evaluates the returned response for parsing, ambiguity, confidence, and optional application-specific validation, and gives your application a structured `BoothResult`.
 
@@ -719,7 +719,7 @@ As with `check()` (§3.5), `on_attempt` must not raise: if it does (or an asynch
 
 # 7. `check_with_evidence()`
 
-`check_with_evidence()` is BOOTH's evidence-agreement checkpoint.
+`check_with_evidence()` is BOOTH's evidence-agreement checkpoint. The signature below includes the unreleased `contradiction_threshold` keyword; omit it when using `v0.6.4`.
 
 ```python
 booth.check_with_evidence(
@@ -825,7 +825,7 @@ A real application would normally use a more appropriate comparison method.
 
 `compare_fn` must be synchronous. An `async def compare_fn`, or a synchronous function that returns an un-awaited coroutine, is rejected with `TypeError` (as of `v0.4.9`). If your comparison needs to await something, resolve it before calling `check_with_evidence()`.
 
-It may return a rich dictionary instead of a boolean or float:
+**Unreleased:** it may return a rich dictionary instead of a boolean or float:
 
 ```python
 def compare_answer_to_evidence(answer, evidence):
@@ -834,7 +834,7 @@ def compare_answer_to_evidence(answer, evidence):
     return {"support": 0.91, "contradiction": 0.08, "neutral": 0.01}
 ```
 
-The required keys are `support` and `contradiction`; `neutral` is optional. Every supplied score must be numeric and in `[0.0, 1.0]`. A missing required score, boolean score, non-finite score, or out-of-range score returns `UNCERTAIN` with `reason == INVALID_SCORE`. BOOTH does not aggregate passage-level scores: the comparator must return the strongest contradiction across passages itself.
+The required keys are `support` and `contradiction`; `neutral` is optional. Every required score (and `neutral`, if supplied) must be convertible to a finite float in `[0.0, 1.0]`; boolean scores are not accepted. A missing required score, boolean score, non-finite score, or out-of-range score returns `UNCERTAIN` with `reason == INVALID_SCORE`. BOOTH does not aggregate passage-level scores: the comparator must return the strongest contradiction across passages itself.
 
 If `compare_fn` raises any other exception, BOOTH does not propagate it:
 
@@ -878,7 +878,7 @@ result = booth.check_with_evidence(
 
 A score below the threshold produces `BLOCKED` with `reason == EVIDENCE_DISAGREES` and a `detail` such as `"score 0.62 below evidence_threshold 0.8"`.
 
-For a dictionary result, `evidence_threshold` applies to `support`, and the keyword-only `contradiction_threshold` (default `0.7`) applies independently to `contradiction`. BOOTH checks contradiction first: if it reaches its threshold, the result is `BLOCKED` with `reason == EVIDENCE_CONTRADICTS`, even when support is also high. Otherwise, sufficient support gives `ACCEPTED`; insufficient support gives `UNCERTAIN` with `reason == INSUFFICIENT_SUPPORT`. Neutral never causes acceptance. Thus all-neutral evidence is `UNCERTAIN`, not `BLOCKED`.
+For a dictionary result, `evidence_threshold` applies to `support`, and the keyword-only `contradiction_threshold` (default `0.7`) applies independently to `contradiction`. BOOTH checks contradiction first: if it reaches its threshold, the result is `BLOCKED` with `reason == EVIDENCE_CONTRADICTS`, even when support is also high. Otherwise, sufficient support gives `ACCEPTED`; insufficient support gives `UNCERTAIN` with `reason == INSUFFICIENT_SUPPORT`. Neutral never causes acceptance. Thus with the default thresholds, all-neutral evidence is `UNCERTAIN`, not `BLOCKED`.
 
 `contradiction_threshold` must be a real number in `[0.0, 1.0]`; a boolean or non-number raises `TypeError`, and an out-of-range value raises `ValueError`.
 
@@ -928,7 +928,7 @@ It is an evidence comparison gate.
 
 Before `v0.5.1`, `check_with_evidence()` returned `UNCERTAIN` for four unrelated causes with no way to tell them apart. `reason` fixes that.
 
-`reason` is one of seven fixed string codes, set only by `check_with_evidence()`:
+`reason` is one of seven fixed string codes, set only by `check_with_evidence()`. The last two codes below are Unreleased:
 
 | Code | Status | Meaning | `checker_failed` |
 | --- | --- | --- | --- |
@@ -954,6 +954,8 @@ It is `True` only when the checker itself is at fault (a broken `compare_fn`, or
 
 `check()` and `acheck()` results keep `reason` as `None` and `checker_failed` as `False`. Their `detail` is `None` unless the result is `UNCERTAIN`, when it carries the final attempt's failure (§7).
 
+The branching example below includes the two Unreleased reason codes; when using `v0.6.4`, omit those two references.
+
 ```python
 result = booth.check_with_evidence(
     answer=llm_answer,
@@ -966,18 +968,21 @@ if result.ok:
 elif result.checker_failed:
     log.error(f"compare_fn broke: {result.detail}")
     escalate_to_engineer(result)
-elif result.reason == booth.EVIDENCE_DISAGREES:
+elif result.reason in (booth.EVIDENCE_DISAGREES, booth.EVIDENCE_CONTRADICTS):
     log.info(f"Answer didn't match evidence: {result.detail}")
     escalate_to_human_review(result)
-elif result.reason in (booth.EMPTY_ANSWER, booth.NO_EVIDENCE):
-    log.warning(f"Incomplete input: {result.detail}")
+elif result.reason in (booth.EMPTY_ANSWER, booth.NO_EVIDENCE, booth.INSUFFICIENT_SUPPORT):
+    log.warning(f"Incomplete input or insufficient support: {result.detail}")
     retry_upstream_pipeline()
 ```
 
 Import the codes from the package root:
 
 ```python
-from booth import EMPTY_ANSWER, NO_EVIDENCE, EVIDENCE_DISAGREES, COMPARE_FAILED, INVALID_SCORE
+from booth import (
+    EMPTY_ANSWER, NO_EVIDENCE, EVIDENCE_DISAGREES, COMPARE_FAILED, INVALID_SCORE,
+    EVIDENCE_CONTRADICTS, INSUFFICIENT_SUPPORT,  # Unreleased
+)
 ```
 
 ---
@@ -993,6 +998,8 @@ result.answer
 result.status
 result.confidence
 result.evidence_agreement
+result.evidence_contradiction  # Unreleased
+result.contradiction_threshold  # Unreleased
 result.attempts
 result.n_attempts
 result.ok
@@ -1009,7 +1016,7 @@ result.comparator
 result.evidence_threshold
 result.evidence_ids
 result.evidence_count
-result.confidence_threshold
+result.confidence_threshold  # Unreleased
 ```
 
 ---
@@ -1038,7 +1045,13 @@ On a rejected result (`AMBIGUOUS`, `UNCERTAIN`, `BLOCKED`), `.answer` may still 
 - **`REPAIRED`**: an earlier attempt failed, but a retry produced an acceptable result.
 - **`AMBIGUOUS`**: the model identified multiple interpretations of the question.
 - **`UNCERTAIN`**: BOOTH could not obtain an acceptable result. From `check_with_evidence()`, check `result.reason` (§7.8). From `check()`, check `result.method` and `result.call_failed`.
-- **`BLOCKED`**: the answer failed the evidence comparison performed by `check_with_evidence()`. `result.reason` is `EVIDENCE_DISAGREES`.
+- **`BLOCKED`**: the answer failed the evidence comparison performed by `check_with_evidence()`. `result.reason` is `EVIDENCE_DISAGREES` for a boolean or scalar-score rejection, or `EVIDENCE_CONTRADICTS` (Unreleased) when the dictionary comparator's contradiction score reaches its threshold.
+
+## 8.3 Recorded thresholds (Unreleased)
+
+`result.confidence_threshold` records the actual `threshold=` used by `check()` or `acheck()`, including when the result is rejected or ambiguous. It is `None` on results from `check_with_evidence()` and defaults to `None` on manually constructed results.
+
+For a valid dictionary evidence result, `result.evidence_contradiction` records the comparator's contradiction score and `result.contradiction_threshold` records the threshold applied to that score. These are `None` for boolean or scalar evidence results, evidence errors, and results from `check()` or `acheck()`. The recorded fields are also available in `result.to_dict()`.
 
 ---
 
@@ -1416,7 +1429,10 @@ if result.status == booth.ACCEPTED:
 
 ## 21.1 Reason Codes
 
-As of `v0.5.1`, BOOTH exposes five reason codes, set only on `check_with_evidence()` results (§7.8): `booth.EMPTY_ANSWER`, `booth.NO_EVIDENCE`, `booth.EVIDENCE_DISAGREES`, `booth.COMPARE_FAILED`, `booth.INVALID_SCORE`.
+BOOTH exposes seven reason codes, set only on `check_with_evidence()` results (§7.8):
+
+- Since `v0.5.1`: `booth.EMPTY_ANSWER`, `booth.NO_EVIDENCE`, `booth.EVIDENCE_DISAGREES`, `booth.COMPARE_FAILED`, `booth.INVALID_SCORE`.
+- **Unreleased:** `booth.EVIDENCE_CONTRADICTS`, `booth.INSUFFICIENT_SUPPORT`.
 
 These narrow down why a `check_with_evidence()` result came back `UNCERTAIN` or `BLOCKED`; they do not replace `status`.
 
@@ -1463,7 +1479,7 @@ def compare(answer, evidence):
 compare_fn: CompareFn = compare
 ```
 
-It receives the answer and a sequence of evidence strings, and returns a boolean or a numeric score according to the `check_with_evidence()` contract. Because one-shot iterables are converted to a list first, `compare_fn` always receives a sequence.
+It receives the answer and a sequence of evidence strings, and returns a boolean, a numeric score, or (Unreleased) a dictionary containing `support`, `contradiction`, and optional `neutral` scores according to the `check_with_evidence()` contract. Because one-shot iterables are converted to a list first, `compare_fn` always receives a sequence.
 
 ---
 
@@ -1654,6 +1670,8 @@ from booth import (
     EVIDENCE_DISAGREES,
     COMPARE_FAILED,
     INVALID_SCORE,
+    EVIDENCE_CONTRADICTS,  # Unreleased
+    INSUFFICIENT_SUPPORT,  # Unreleased
     DEFAULT_THRESHOLD,
     DEFAULT_MAX_RETRIES,
     DEFAULT_MAX_RESPONSE_CHARS,
@@ -1666,11 +1684,13 @@ The three primary functions are `booth.check()`, `booth.acheck()`, and `booth.ch
 
 The primary result and type objects are `booth.Attempt`, `booth.BoothResult`, `booth.BoothRejected`, `booth.CompareFn`, `booth.ValidatorFn`, and `booth.ParseFn`.
 
-The status constants are `ACCEPTED`, `REPAIRED`, `AMBIGUOUS`, `UNCERTAIN`, and `BLOCKED`. The reason codes (`check_with_evidence()` results only) are `EMPTY_ANSWER`, `NO_EVIDENCE`, `EVIDENCE_DISAGREES`, `COMPARE_FAILED`, and `INVALID_SCORE`. The default configuration constants are `DEFAULT_THRESHOLD`, `DEFAULT_MAX_RETRIES`, and `DEFAULT_MAX_RESPONSE_CHARS`. The prompt templates are `DEFAULT_SUFFIX` and `REASONING_SUFFIX` (§22.1).
+The status constants are `ACCEPTED`, `REPAIRED`, `AMBIGUOUS`, `UNCERTAIN`, and `BLOCKED`. The reason codes (`check_with_evidence()` results only) are `EMPTY_ANSWER`, `NO_EVIDENCE`, `EVIDENCE_DISAGREES`, `COMPARE_FAILED`, `INVALID_SCORE`, and (Unreleased) `EVIDENCE_CONTRADICTS` and `INSUFFICIENT_SUPPORT`. The default configuration constants are `DEFAULT_THRESHOLD`, `DEFAULT_MAX_RETRIES`, and `DEFAULT_MAX_RESPONSE_CHARS`. The prompt templates are `DEFAULT_SUFFIX` and `REASONING_SUFFIX` (§22.1).
 
 ---
 
 # 30. Quick Reference (v0.5.2 to v0.6.4)
+
+Unreleased additions are marked separately below.
 
 ## Functions
 
@@ -1710,6 +1730,8 @@ The status constants are `ACCEPTED`, `REPAIRED`, `AMBIGUOUS`, `UNCERTAIN`, and `
 | `COMPARE_FAILED` | `UNCERTAIN` | `True` |
 | `INVALID_SCORE` | `UNCERTAIN` | `True` |
 | `EVIDENCE_DISAGREES` | `BLOCKED` | `False` |
+| `EVIDENCE_CONTRADICTS` (Unreleased) | `BLOCKED` | `False` |
+| `INSUFFICIENT_SUPPORT` (Unreleased) | `UNCERTAIN` | `False` |
 
 See §7.8 for the full breakdown.
 
@@ -1731,6 +1753,7 @@ These arguments raise a clear, specific error at the call site, before any LLM c
 | `answer` | `check_with_evidence()` | `TypeError` if not `str`/`None` (v0.4.9) |
 | `evidence` | `check_with_evidence()` | `TypeError` if a bare `str`, `bytes` or `bytearray` (v0.6.3), or not a collection or iterable at all, such as an `int` (v0.6.4) |
 | `evidence_threshold` | `check_with_evidence()` | `TypeError` if not a real number; `ValueError` if outside `[0.0, 1.0]` |
+| `contradiction_threshold` (Unreleased) | `check_with_evidence()` | `TypeError` if not a real number (including `bool`); `ValueError` if outside `[0.0, 1.0]` |
 | `comparator` | `check_with_evidence()` | `TypeError` if not a `str` or `None` (v0.6.4) |
 | `evidence_ids` | `check_with_evidence()` | `TypeError` if a bare `str`, `bytes` or `bytearray` or a non-`str` item; `ValueError` if its length differs from the evidence (v0.6.4) |
 
@@ -1788,6 +1811,8 @@ result.answer
 result.status
 result.confidence
 result.evidence_agreement
+result.evidence_contradiction  # Unreleased
+result.contradiction_threshold  # Unreleased
 result.attempts
 result.n_attempts
 result.ok
@@ -1804,7 +1829,7 @@ result.comparator
 result.evidence_threshold
 result.evidence_ids
 result.evidence_count
-result.confidence_threshold
+result.confidence_threshold  # Unreleased
 ```
 
 ## Strict accessors
@@ -1856,7 +1881,12 @@ check_with_evidence()
   ├── receive evidence       → empty sequence?   reason=NO_EVIDENCE
   ├── call compare_fn        → raised?           reason=COMPARE_FAILED
   ├── interpret the result   → unusable score?   reason=INVALID_SCORE
-  ├── compare to threshold   → below threshold?  reason=EVIDENCE_DISAGREES
+  ├── boolean result        → false?             reason=EVIDENCE_DISAGREES
+  ├── scalar score          → below threshold?   reason=EVIDENCE_DISAGREES
+  ├── dictionary (Unreleased)
+  │   ├── contradiction reaches its threshold?  reason=EVIDENCE_CONTRADICTS
+  │   └── otherwise, support below threshold?    reason=INSUFFICIENT_SUPPORT
+  │       (sufficient support → ACCEPTED)
   └── return BoothResult
 ```
 
