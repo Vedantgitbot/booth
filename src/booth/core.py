@@ -1108,14 +1108,23 @@ def check_with_evidence(
     )
 
 
+def _exception_message(e: Exception) -> str:
+    """The exception message, without letting a failing ``__str__`` escape."""
+    try:
+        return str(e)
+    except Exception:
+        return "<unrepresentable value>"
+
+
 def _attempt_from_call_error(e: Exception) -> Attempt:
     """call_fn raised, so there is no response to parse."""
+    message = _exception_message(e)
     return Attempt(
-        raw_text=f"{type(e).__name__}: {e}",
+        raw_text=f"{type(e).__name__}: {message}",
         answer=None,
         confidence=None,
         parse_ok=False,
-        error=str(e),
+        error=message,
         call_failed=True,
     )
 
