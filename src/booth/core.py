@@ -470,6 +470,14 @@ def _diagnostic_repr(value: Any) -> str:
         return "<unrepresentable value>"
 
 
+def _diagnostic_str(error: Exception) -> str:
+    """Message of a callback's exception, without letting its str() raise in turn."""
+    try:
+        return str(error)
+    except Exception:
+        return "<unrepresentable value>"
+
+
 def _attempt_from_parsed(
     parsed, raw_text: str, duplicate_keys: Sequence[str] = ()
 ) -> Tuple[Optional[Attempt], Optional[str]]:
@@ -642,7 +650,7 @@ def _run_validator(
     try:
         result = validator(answer)
     except Exception as e:
-        return False, f"Validator raised {type(e).__name__}: {e}"
+        return False, f"Validator raised {type(e).__name__}: {_diagnostic_str(e)}"
 
     if inspect.iscoroutine(result):
         result.close()  # avoids a "never awaited" warning
@@ -966,7 +974,7 @@ def check_with_evidence(
     except Exception as e:
         return BoothResult(
             answer=answer, status=UNCERTAIN, confidence=None,
-            reason=COMPARE_FAILED, detail=f"{type(e).__name__}: {str(e)[:200]}",
+            reason=COMPARE_FAILED, detail=f"{type(e).__name__}: {_diagnostic_str(e)[:200]}",
             comparator=comparator_name,
             evidence_threshold=None,
             evidence_ids=recorded_ids,
@@ -1060,7 +1068,7 @@ def check_with_evidence(
             return BoothResult(
                 answer=answer, status=UNCERTAIN, confidence=None,
                 reason=INVALID_SCORE,
-                detail=f"compare_fn returned a non-numeric value: {raw_result!r}",
+                detail=f"compare_fn returned a non-numeric value: {_diagnostic_repr(raw_result)}",
                 comparator=comparator_name,
                 evidence_threshold=None,
                 evidence_ids=recorded_ids,
@@ -1110,12 +1118,13 @@ def check_with_evidence(
 
 def _attempt_from_call_error(e: Exception) -> Attempt:
     """call_fn raised, so there is no response to parse."""
+    message = _diagnostic_str(e)
     return Attempt(
-        raw_text=f"{type(e).__name__}: {e}",
+        raw_text=f"{type(e).__name__}: {message}",
         answer=None,
         confidence=None,
         parse_ok=False,
-        error=str(e),
+        error=message,
         call_failed=True,
     )
 
@@ -1151,7 +1160,7 @@ def _parse_call_response(
     try:
         parsed = parse_fn(raw)
     except Exception as e:
-        return _failed_parse_attempt(raw, f"parse_fn raised {type(e).__name__}: {e}")
+        return _failed_parse_attempt(raw, f"parse_fn raised {type(e).__name__}: {_diagnostic_str(e)}")
     if inspect.iscoroutine(parsed):
         parsed.close()  # A sync wrapper can bypass the upfront async check.
         return _failed_parse_attempt(
