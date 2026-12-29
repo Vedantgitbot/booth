@@ -7,6 +7,9 @@ Contributors are credited in the release their work shipped in.
 
 ## [Unreleased]
 
+### Changed
+- The default parser no longer accepts a nested object when the outer object fails to decode (trailing comma, Python's `False`, truncated reply): it skips to the broken object's closing brace, ignoring braces inside strings, and stops scanning if the object never closes, so an earlier complete object is still used. A stray `{"` in prose now fails the reply and triggers a retry. The 256 failed-decode cap, duplicate-key rejection and "last valid object wins" are unchanged; four decode-cap tests now use closed bad objects. TUTORIAL §3.8 and TROUBLESHOOTING entry 16. (#119)
+
 ### Fixed
 - A non-string `call_fn` return whose `repr()` raises (for example an object with a broken `__repr__` or an integer beyond Python's decimal display limit) crashed `check()` and `acheck()` with that exception instead of recording a failed attempt. The attempt's `raw_text` now falls back to `<unrepresentable value>` and the existing call-failure contract (`UNCERTAIN`, `call_failed=True`, `parse_failure`) applies. Regression tests cover both entry points, retry recovery, and unchanged ordinary `repr()` output. Thanks @SchlangeGoto. (#113)
 - A lone surrogate in interpretations or chosen_interpretation is now a parse failure, as it already was for answer. Thanks @raghav8218. (#105, #106)

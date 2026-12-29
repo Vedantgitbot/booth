@@ -35,6 +35,8 @@ The runs behind these entries used BOOTH 0.4.9 to 0.5.4. Entries 1, 3 and 4 were
 
 15. [A parse failure says the JSON scan stopped after 256 failed decode attempts](#15-a-parse-failure-says-the-json-scan-stopped-after-256-failed-decode-attempts)
 
+16. [A reply that used to be accepted is now a parse failure, although it contains a valid-looking object](#16-a-reply-that-used-to-be-accepted-is-now-a-parse-failure-although-it-contains-a-valid-looking-object)
+
 ---
 
 ## 1. `check()` returns `UNCERTAIN` with `answer=None` and no visible error
@@ -273,3 +275,15 @@ To write your own, pass any non-empty string. It replaces the whole default inst
 **What to do.** Read `attempt.raw_text` to see what the model sent. It is usually runaway or repeated output, and the retry fixes it. If your replies legitimately carry many broken objects before the real one, extract the object yourself with `parse_fn=`, which replaces the default extraction (Tutorial §3.7).
 
 **Seen in:** issues [#65](https://github.com/Vedantgitbot/booth/issues/65) and [#70](https://github.com/Vedantgitbot/booth/issues/70).
+
+---
+
+## 16. A reply that used to be accepted is now a parse failure, although it contains a valid-looking object
+
+**Symptom.** The reply contains a valid-looking `{"answer": ..., "confidence": ...}` object, but the attempt is a parse failure. The object sits inside a larger object that is itself broken - a trailing comma, Python's `False`, or a reply truncated before the outer closing brace - or after a stray `{"` in prose.
+
+**Cause.** The parser no longer resumes scanning inside an object that failed to decode, because the nested object it found there is not the model's top-level answer (Tutorial §3.8). It skips to the broken object's closing brace, and stops scanning if that object never closes. Earlier versions accepted the nested object, which could return a quoted or source answer instead of the model's own.
+
+**What to do.** Read `attempt.raw_text`; the retry usually fixes the outer object. If your replies legitimately nest the answer inside a wrapper, extract it yourself with `parse_fn=`, which replaces the default extraction (Tutorial §3.7).
+
+**Seen in:** issue [#119](https://github.com/Vedantgitbot/booth/issues/119).
