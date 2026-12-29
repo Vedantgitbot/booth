@@ -49,7 +49,7 @@ def test_explain_repaired():
     assert result.status == bth.REPAIRED
     assert (
         result.explain()
-        == "REPAIRED | method=confidence | confidence=0.95 (threshold=0.7)"
+        == "REPAIRED | method=confidence | confidence=0.95 (threshold=0.7) | attempts=2 (1 low confidence)"
     )
 
 
@@ -81,7 +81,7 @@ def test_explain_uncertain_low_confidence():
     assert result.status == bth.UNCERTAIN
     assert (
         result.explain()
-        == "UNCERTAIN | method=confidence | confidence=0.4 (threshold=0.7)"
+        == "UNCERTAIN | method=confidence | confidence=0.4 (threshold=0.7) | attempts=1 (1 low confidence) | detail='confidence 0.4 below threshold 0.7'"
     )
 
 
@@ -96,7 +96,7 @@ def test_explain_parse_failure():
     )
     assert result.status == bth.UNCERTAIN
     assert result.method == "parse_failure"
-    assert result.explain() == "UNCERTAIN | method=parse_failure"
+    assert result.explain() == f"UNCERTAIN | method=parse_failure | attempts=1 (1 parse failure) | detail={result.detail!r}"
 
 
 def test_explain_validation_failure():
@@ -111,7 +111,7 @@ def test_explain_validation_failure():
     assert result.method == "validation"
     assert (
         result.explain()
-        == "UNCERTAIN | method=validation | confidence=0.95 (threshold=0.7)"
+        == f"UNCERTAIN | method=validation | confidence=0.95 (threshold=0.7) | attempts=1 (1 validation failure) | detail={result.detail!r}"
     )
 
 
@@ -126,7 +126,7 @@ def test_explain_call_failure():
     )
     assert result.status == bth.UNCERTAIN
     assert result.call_failed is True
-    assert result.explain() == "UNCERTAIN | method=parse_failure"
+    assert result.explain() == f"UNCERTAIN | method=parse_failure | attempts=1 (1 call failure) | detail={result.detail!r}"
 
 
 # --- Evidence comparators (float, bool, dict) ---
