@@ -154,7 +154,7 @@ def test_explain_float_comparator_blocked():
     )
     assert result.status == bth.BLOCKED
     assert result.explain() == (
-        "BLOCKED | method=evidence | reason=EVIDENCE_DISAGREES | evidence_agreement=0.2 (threshold=0.7)"
+        "BLOCKED | method=evidence | reason=EVIDENCE_DISAGREES | evidence_agreement=0.2 (threshold=0.7) | detail='score 0.2 below evidence_threshold 0.7'"
     )
 
 
@@ -176,7 +176,7 @@ def test_explain_bool_comparator_blocked_no_threshold():
     )
     assert result.status == bth.BLOCKED
     assert result.explain() == (
-        "BLOCKED | method=evidence | reason=EVIDENCE_DISAGREES | evidence_agreement=0.0"
+        "BLOCKED | method=evidence | reason=EVIDENCE_DISAGREES | evidence_agreement=0.0 | detail='compare_fn returned False'"
     )
 
 
@@ -192,7 +192,8 @@ def test_explain_dict_comparator_accepted():
     assert result.explain() == (
         "ACCEPTED | method=evidence "
         "| evidence_agreement=0.85 (threshold=0.7) "
-        "| evidence_contradiction=0.1 (threshold=0.6)"
+        "| evidence_contradiction=0.1 (threshold=0.6) "
+        "| detail='support 0.3 below evidence_threshold 0.7'"
     )
 
 
@@ -208,7 +209,8 @@ def test_explain_dict_comparator_contradiction_blocked():
     assert result.explain() == (
         "BLOCKED | method=evidence | reason=EVIDENCE_CONTRADICTS "
         "| evidence_agreement=0.25 (threshold=0.7) "
-        "| evidence_contradiction=0.85 (threshold=0.6)"
+        "| evidence_contradiction=0.85 (threshold=0.6) "
+        "| detail='contradiction 0.85 reached contradiction_threshold 0.6'"
     )
 
 
@@ -222,7 +224,7 @@ def test_explain_no_evidence():
         lambda answer, evidence: 0.9,
     )
     assert result.reason == bth.NO_EVIDENCE
-    assert result.explain() == "UNCERTAIN | method=evidence | reason=NO_EVIDENCE"
+    assert result.explain() == "UNCERTAIN | method=evidence | reason=NO_EVIDENCE | detail='evidence sequence was empty'"
 
 
 def test_explain_insufficient_support():
@@ -252,7 +254,7 @@ def test_explain_compare_failed():
     )
     assert result.checker_failed is True
     assert result.reason == bth.COMPARE_FAILED
-    assert result.explain() == "UNCERTAIN | method=evidence | reason=COMPARE_FAILED"
+    assert result.explain() == "UNCERTAIN | method=evidence | reason=COMPARE_FAILED | detail='RuntimeError: comparator crashed'"
 
 
 def test_explain_invalid_score():
@@ -263,7 +265,7 @@ def test_explain_invalid_score():
     )
     assert result.checker_failed is True
     assert result.reason == bth.INVALID_SCORE
-    assert result.explain() == "UNCERTAIN | method=evidence | reason=INVALID_SCORE"
+    assert result.explain() == "UNCERTAIN | method=evidence | reason=INVALID_SCORE | detail='compare_fn returned 1.5, outside the [0.0, 1.0] range'"
 
 
 # --- acheck() ---
@@ -331,6 +333,28 @@ def test_explain_low_confidence_not_counted_without_threshold_or_when_ambiguous(
     )
     assert result.explain() == (
         "AMBIGUOUS | method=ambiguity | confidence=0.2 | attempts=2"
+    )
+
+
+def test_explain_ambiguous_attempt_is_not_counted_as_low_confidence():
+    result = bth.check(
+        lambda prompt: make_response("Paris", 0.2, ambiguous=True),
+        "Capital of France?",
+        threshold=0.7,
+    )
+    assert result.explain() == (
+        "AMBIGUOUS | method=ambiguity | confidence=0.2 (threshold=0.7)"
+    )
+
+
+def test_explain_confidence_equal_to_threshold_is_not_low():
+    result = bth.check(
+        lambda prompt: make_response("Paris", 0.7),
+        "Capital of France?",
+        threshold=0.7,
+    )
+    assert result.explain() == (
+        "ACCEPTED | method=confidence | confidence=0.7 (threshold=0.7)"
     )
 
 
