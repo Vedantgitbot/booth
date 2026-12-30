@@ -7,6 +7,8 @@ Contributors are credited in the release their work shipped in.
 
 ## [Unreleased]
 
+### Changed
+- The default parser no longer accepts a nested object when the outer object fails to decode (trailing comma, Python's `False`, truncated reply): it skips to the broken object's closing brace, ignoring braces inside strings, and stops scanning if the object never closes, so an earlier complete object is still used. A stray `{"` in prose now fails the reply and triggers a retry. The 256 failed-decode cap, duplicate-key rejection and "last valid object wins" are unchanged; four decode-cap tests now use closed bad objects. TUTORIAL §3.8 and TROUBLESHOOTING entry 16. (#119)
 ### Added
 - `BoothResult.explain()` now includes ordered attempt-failure counts and the recorded `detail`, escaped with `repr()` and truncated after 200 characters. Its docstring warns that detail may contain sensitive text, including parts of an answer or request. Decision logic and existing status/method/score fields are unchanged. (#118)
 

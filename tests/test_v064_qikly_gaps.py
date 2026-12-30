@@ -7,7 +7,7 @@ import booth
 from booth.core import _MAX_FAILED_DECODE_ATTEMPTS
 
 GOOD = '{"answer": "final", "confidence": 0.9}'
-BAD_OPENER = '{"x":!'
+BAD_OPENER = '{"x":!}'  # closed: an unclosed opener stops the scan (#119)
 
 
 def _check(raw):

@@ -411,6 +411,37 @@ def _looks_like_json_object_start(text: str, idx: int) -> bool:
     return j < n and text[j] in '"}'
 
 
+def _matching_brace_end(text: str, idx: int) -> Optional[int]:
+    """Index just past the '}' matching the '{' at idx, or None if it never closes.
+
+    Braces inside strings do not count. Used after a failed decode so the
+    scan resumes after the whole broken object instead of inside it, where a
+    nested object could be mistaken for a top-level one.
+    """
+    depth = 0
+    quoted = False
+    escaped = False
+    for pos in range(idx, len(text)):
+        char = text[pos]
+        if quoted:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                quoted = False
+            continue
+        if char == '"':
+            quoted = True
+        elif char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return pos + 1
+    return None
+
+
 def _iter_top_level_candidates(
     text: str, scan_state: Optional[Dict[str, bool]] = None
 ) -> Iterator[Tuple[dict, int, Tuple[str, ...]]]:
@@ -451,7 +482,13 @@ def _iter_top_level_candidates(
                 if scan_state is not None:
                     scan_state["decode_cap_reached"] = True
                 break
-            idx = text.find("{", idx + 1)
+            # Skip the whole broken object: resuming at the next '{' could
+            # land inside it and accept a nested object as top-level. An
+            # object that never closes swallows the rest of the reply.
+            end = _matching_brace_end(text, idx)
+            if end is None:
+                break
+            idx = text.find("{", end)
             continue
         if isinstance(obj, dict):
             recorded = duplicates_by_id.get(id(obj))
