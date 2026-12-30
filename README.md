@@ -73,17 +73,18 @@ An accepted result means the configured checks passed. It does not prove that th
 
 ### Why BOOTH Exists
 
-An airport gate agent can help someone find the correct gate without knowing their entire journey; she knows what to check.
+I had my boarding pass and every sign in front of me, yet I still ended up at the wrong airport gate.
+A staff member who knew far less about my trip, but knew exactly what to check, pointed me the right way, and that idea became BOOTH.
 
-BOOTH follows that idea: the model does the work, and a small checkpoint tests whether its output meets your application's bar. See [Knowing less, but knowing what matters](https://substack.com/home/post/p-215310975) for the longer story.
+[Read the full blog on Substack →](https://substack.com/home/post/p-215310975)
 
 ### Reasoning-heavy tasks
 
-The default suffix requests JSON only; for maths and multi-step questions, use `booth.REASONING_SUFFIX` with `booth.check(call_llm, prompt, suffix=booth.REASONING_SUFFIX)` to let the model work before it returns the same JSON object. See [Tutorial §3.9](TUTORIAL.md#39-suffix-and-the-prompt-templates) for the trade-offs and custom suffixes.
+The default suffix requests JSON only; for maths and multi-step questions, use `booth.REASONING_SUFFIX` with `booth.check(call_llm, prompt, suffix=booth.REASONING_SUFFIX)` to let the model work before it returns the same JSON object. See [Tutorial §3.9](https://github.com/Vedantgitbot/booth/blob/main/TUTORIAL.md#39-suffix-and-the-prompt-templates) for the trade-offs and custom suffixes; reasoning mode helps only some tasks, as explained in [Troubleshooting entry 10](https://github.com/Vedantgitbot/booth/blob/main/TROUBLESHOOTING.md#10-accuracy-drops-on-reasoning-heavy-tasks-maths-multi-step-questions).
 
 ### Provider-native response formats
 
-Pass a synchronous `parse_fn` to `booth.check()` or `booth.acheck()` to parse your provider's raw string into a dictionary containing `answer` and `confidence`. The parser changes extraction, not the prompt, and the model call must still return a string; see [Tutorial §3.7](TUTORIAL.md#37-parse_fn) for validation, retry and custom-format details.
+Pass a synchronous `parse_fn` to `booth.check()` or `booth.acheck()` to parse your provider's raw string into a dictionary containing `answer` and `confidence`. The parser changes extraction, not the prompt, and the model call must still return a string; see [Tutorial §3.7](https://github.com/Vedantgitbot/booth/blob/main/TUTORIAL.md#37-parse_fn) for validation, retry and custom-format details.
 
 ---
 
@@ -188,7 +189,7 @@ The default confidence threshold for `check()` is `0.7`.
 
 There is no separate status for an unparseable response. A parsing failure is reported as `UNCERTAIN` with `result.method == "parse_failure"`.
 
-For an `UNCERTAIN` result, read `result.detail` (v0.6.4+) for the failure, and inspect `result.method` and `result.call_failed` to distinguish the cause.
+For an `UNCERTAIN` result, read `result.detail` (v0.6.4+) for the failure, and inspect `result.method` and `result.call_failed` to distinguish the cause. For evidence checks, also inspect `result.reason`.
 
 ### Check the result
 
@@ -251,7 +252,7 @@ Each example folder includes runnable code, recorded console output, and finding
 | Anthropic | `claude-3-5-haiku-20241022` | `check_with_evidence()` |
 | Ollama / local models | `qwen2.5-coder:7b`, `qwen2.5-coder:3b`, `llama3.2:latest` | `check()`, `acheck()`, `check_with_evidence()` |
 
-For more specialized examples, see [evidence audit metadata](examples/YashK2803_audit_record) and [JSON-schema output on a local model](examples/rk042_ollama_qwen-3b).
+For more specialized examples, see [evidence audit metadata](https://github.com/Vedantgitbot/booth/tree/main/examples/YashK2803_audit_record) and [JSON-schema output on a local model](https://github.com/Vedantgitbot/booth/tree/main/examples/rk042_ollama_qwen-3b).
 
 ### RAG and comparator studies
 
