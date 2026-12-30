@@ -192,8 +192,7 @@ def test_explain_dict_comparator_accepted():
     assert result.explain() == (
         "ACCEPTED | method=evidence "
         "| evidence_agreement=0.85 (threshold=0.7) "
-        "| evidence_contradiction=0.1 (threshold=0.6) "
-        "| detail='support 0.3 below evidence_threshold 0.7'"
+        "| evidence_contradiction=0.1 (threshold=0.6)"
     )
 
 
@@ -239,7 +238,8 @@ def test_explain_insufficient_support():
     assert result.explain() == (
         "UNCERTAIN | method=evidence | reason=INSUFFICIENT_SUPPORT "
         "| evidence_agreement=0.3 (threshold=0.7) "
-        "| evidence_contradiction=0.1 (threshold=0.6)"
+        "| evidence_contradiction=0.1 (threshold=0.6) "
+        "| detail='support 0.3 below evidence_threshold 0.7'"
     )
 
 
