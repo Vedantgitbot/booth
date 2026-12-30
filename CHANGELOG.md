@@ -7,6 +7,9 @@ Contributors are credited in the release their work shipped in.
 
 ## [Unreleased]
 
+### Added
+- `BoothResult.explain()` now includes ordered attempt-failure counts and the recorded `detail`, escaped with `repr()` and truncated after 200 characters. Its docstring warns that detail may contain sensitive text, including parts of an answer or request. Decision logic and existing status/method/score fields are unchanged. (#118)
+
 ### Fixed
 - A non-string `call_fn` return whose `repr()` raises (for example an object with a broken `__repr__` or an integer beyond Python's decimal display limit) crashed `check()` and `acheck()` with that exception instead of recording a failed attempt. The attempt's `raw_text` now falls back to `<unrepresentable value>` and the existing call-failure contract (`UNCERTAIN`, `call_failed=True`, `parse_failure`) applies. Regression tests cover both entry points, retry recovery, and unchanged ordinary `repr()` output. Thanks @SchlangeGoto. (#113)
 - A lone surrogate in interpretations or chosen_interpretation is now a parse failure, as it already was for answer. Thanks @raghav8218. (#105, #106)

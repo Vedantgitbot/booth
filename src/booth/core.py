@@ -260,8 +260,11 @@ class BoothResult:
         parts.append(" ".join(chunk))
 
     def explain(self) -> str:
-        """Return a short human-readable summary of this result.
+        """Return a short, one-line human-readable summary of this result.
+
         The format is intended for humans and may change between versions.
+        detail can contain sensitive text, including parts of an answer
+        or a request, so review it before logging or sharing this summary.
         """
         parts = [self.status]
         self._join_explain_field(parts, method=self.method)
@@ -275,7 +278,6 @@ class BoothResult:
                 evidence_agreement=self.evidence_agreement,
                 threshold=self.evidence_threshold,
             )
-
         elif self.confidence is not None:
             self._join_explain_field(
                 parts,
@@ -289,6 +291,50 @@ class BoothResult:
                 evidence_contradiction=self.evidence_contradiction,
                 threshold=self.contradiction_threshold,
             )
+
+        if self.attempts:
+            counts = {
+                "call failure": 0,
+                "parse failure": 0,
+                "validation failure": 0,
+                "low confidence": 0,
+            }
+            for attempt in self.attempts:
+                if attempt.call_failed:
+                    counts["call failure"] += 1
+                elif not attempt.parse_ok:
+                    counts["parse failure"] += 1
+                elif not attempt.passed_validation:
+                    counts["validation failure"] += 1
+                elif (
+                    not attempt.ambiguous
+                    and self.confidence_threshold is not None
+                    and attempt.confidence is not None
+                    and attempt.confidence < self.confidence_threshold
+                ):
+                    counts["low confidence"] += 1
+
+            if len(self.attempts) > 1 or any(counts.values()):
+                summary = f"attempts={len(self.attempts)}"
+                labels = []
+                for label, count in counts.items():
+                    if count:
+                        name = (
+                            label
+                            if label == "low confidence" or count == 1
+                            else label + "s"
+                        )
+                        labels.append(f"{count} {name}")
+                if labels:
+                    summary += " (" + ", ".join(labels) + ")"
+                parts.append(summary)
+
+        if self.detail is not None:
+            detail = self.detail
+            if len(detail) > 200:
+                detail = detail[:200] + "...[truncated]"
+            self._join_explain_field(parts, detail=repr(detail))
+
         return " | ".join(parts)
 
 
