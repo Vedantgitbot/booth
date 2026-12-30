@@ -71,39 +71,20 @@ else:
 
 An accepted result means the configured checks passed. It does not prove that the answer is factually correct.
 
+### Why BOOTH Exists
+
+I had my boarding pass and every sign in front of me, yet I still ended up at the wrong airport gate.
+A staff member who knew far less about my trip, but knew exactly what to check, pointed me the right way, and that idea became BOOTH.
+
+[Read the full blog on Substack →](https://substack.com/home/post/p-215310975)
+
 ### Reasoning-heavy tasks
 
-By default BOOTH asks for a JSON-only reply, which keeps output short and easy to parse. For maths and multi-step questions, give the model room to think first (v0.6.0+):
-
-```python
-result = booth.check(call_llm, "A train leaves at 3:15 ...", suffix=booth.REASONING_SUFFIX)
-```
-
-`suffix=` replaces the whole output instruction, so you can also supply your own. See [Troubleshooting entry 10](https://github.com/Vedantgitbot/booth/blob/main/TROUBLESHOOTING.md#10-accuracy-drops-on-reasoning-heavy-tasks-maths-multi-step-questions) and the [latency and accuracy benchmark](https://github.com/Vedantgitbot/booth/tree/main/examples/Vedantgitbot_latency_accuracy).
+The default suffix requests JSON only; for maths and multi-step questions, use `booth.REASONING_SUFFIX` with `booth.check(call_llm, prompt, suffix=booth.REASONING_SUFFIX)` to let the model work before it returns the same JSON object. See [Tutorial §3.9](https://github.com/Vedantgitbot/booth/blob/main/TUTORIAL.md#39-suffix-and-the-prompt-templates) for the trade-offs and custom suffixes; reasoning mode helps only some tasks, as explained in [Troubleshooting entry 10](https://github.com/Vedantgitbot/booth/blob/main/TROUBLESHOOTING.md#10-accuracy-drops-on-reasoning-heavy-tasks-maths-multi-step-questions).
 
 ### Provider-native response formats
 
-By default BOOTH extracts a JSON object from the model's text. If your provider returns a different string format, pass a synchronous `parse_fn` that turns that string into a dictionary containing `answer` and `confidence`:
-
-```python
-def parse_provider_response(raw: str):
-    decoded = provider_decode(raw)
-    return {"answer": decoded.answer, "confidence": decoded.confidence}
-
-result = booth.check(
-    call_llm,
-    "What is the capital of France?",
-    parse_fn=parse_provider_response,
-)
-```
-
-A few things to know:
-
-- `call_fn` must still return a `str`. A non-`str` return is a call failure and never reaches `parse_fn`.
-- `parse_fn` changes how the response is parsed, not what the model is asked. Pair it with `suffix=` to change the instructions BOOTH appends. With the default suffix, a failed parse gets the standard JSON-style retry prompt; with a custom suffix, the retry repeats your suffix. To handle retries yourself, use `max_retries=0`.
-- A parser exception or a `None` result is a parse failure, not a call failure.
-
-See [Tutorial §3.7](https://github.com/Vedantgitbot/booth/blob/main/TUTORIAL.md).
+Pass a synchronous `parse_fn` to `booth.check()` or `booth.acheck()` to parse your provider's raw string into a dictionary containing `answer` and `confidence`. The parser changes extraction, not the prompt, and the model call must still return a string; see [Tutorial §3.7](https://github.com/Vedantgitbot/booth/blob/main/TUTORIAL.md#37-parse_fn) for validation, retry and custom-format details.
 
 ---
 
@@ -113,11 +94,11 @@ Every example in the repo records a real run. The headline results so far:
 
 | What was tested | Result | Details |
 | :--- | :--- | :--- |
-| Evidence check on a refund policy | Blocked a fabricated `"90 days"` against a 45-day policy and accepted `"45 days"`. | [Examples](https://github.com/Vedantgitbot/booth/tree/main/examples) |
 | Numeric validation (arithmetic answers) | Caught a wrong currency amount (2.225 USD) that the model stated at confidence 1.0 and that plain `check()` accepted. | [Numeric comparison](https://github.com/Vedantgitbot/booth/tree/main/examples/camerontjs-dot_numeric_comparison) |
 | Comparator choice | An NLI comparator matched the authored expectations in 9/10 cases, a keyword matcher in 4/10. | [Comparator comparison](https://github.com/Vedantgitbot/booth/tree/main/examples/camerontjs-dot_compare_fn) |
-| Room to reason (Qwen 7B, GSM8K) | 95–97.5% plain (two runs), 35.0% under the JSON-only prompt, 92.5% with room to reason. `suffix=REASONING_SUFFIX` gives that room in one argument. | [Latency and accuracy](https://github.com/Vedantgitbot/booth/tree/main/examples/Vedantgitbot_latency_accuracy) |
-| BOOTH's own test suite | 720 tests. [qikly](https://github.com/gal-a/qikly) (by @gal-a) found four untested behaviours in `core.py` on its first run; each now has a test. A full run with qikly 0.7.0 plants all 253 possible faults in `core.py` and catches 250. | [Tests](https://github.com/Vedantgitbot/booth/tree/main/tests) |
+| Room to reason (Qwen 7B, GSM8K) | 97.5% plain, 35.0% under the JSON-only prompt, 92.5% with room to reason. `suffix=REASONING_SUFFIX` gives that room in one argument. | [Latency and accuracy](https://github.com/Vedantgitbot/booth/tree/main/examples/Vedantgitbot_latency_accuracy) |
+
+Recorded test-suite evidence: [qikly](https://github.com/gal-a/qikly) (by @gal-a) 0.7.0 caught 250 of 253 planted faults in `core.py`; see the [test suite](https://github.com/Vedantgitbot/booth/tree/main/tests).
 
 These are small, documented runs, not accuracy guarantees. Each example's `RESULTS.md` has the setup and the full numbers.
 
@@ -169,24 +150,6 @@ See [Provider Integrations and Examples](#-provider-integrations-and-examples) f
 
 ---
 
-## Why BOOTH Exists?
-
-A few months ago, a person working an airport gate helped me find mine after I'd gotten lost. Boarding pass in hand, signs everywhere, I was still at the wrong gate.
-
-She didn't know where I'd flown in from, how the aircraft was built, or anything about my itinerary beyond that one boarding pass. She didn't need to. She knew the airport, and she knew what to check.
-
-That's the idea BOOTH is built around.
-
-The industry's default answer to "the model got it wrong" has mostly been to make the model know more: more context, more compute, bigger models, and more tools bolted around it.
-
-But the problem still happens, because it isn't always a knowledge problem. Sometimes what's missing isn't more information going in. It's something whose only job is checking whether what came out actually meets the bar.
-
-BOOTH doesn't try to know more than your model does. It just knows what to check.
-
-I wrote the longer version on Substack: ["Knowing less, but knowing what matters"](https://substack.com/home/post/p-215310975).
-
----
-
 ## 🌟 Featured
 
 - [Python Weekly, Issue 767](https://www.pythonweekly.com/p/python-weekly-issue-767-october-15-2026) (October 15, 2026)
@@ -219,14 +182,14 @@ Checkpoint results are returned as structured `BoothResult` objects.
 | `ACCEPTED` | Success | The applicable checks passed. For `check()`, this includes ambiguity, confidence, and any supplied validator. |
 | `REPAIRED` | Success | An earlier attempt failed, but a retry passed. |
 | `AMBIGUOUS` | Rejected | The model reported multiple reasonable readings of the question. Returned immediately without retrying. |
-| `UNCERTAIN` | Rejected | No acceptable result was obtained. Possible causes include low confidence, parsing failure, validator failure, or a failed model call. |
+| `UNCERTAIN` | Rejected | No acceptable result was obtained. Causes include low confidence, parsing or validation failure, a failed model call, no evidence, insufficient support, or a comparator that fails or returns an invalid score. |
 | `BLOCKED` | Rejected | The evidence comparator rejected the answer against the supplied evidence. |
 
 The default confidence threshold for `check()` is `0.7`.
 
 There is no separate status for an unparseable response. A parsing failure is reported as `UNCERTAIN` with `result.method == "parse_failure"`.
 
-For an `UNCERTAIN` result, read `result.detail` (v0.6.4+) for the failure, and inspect `result.method` and `result.call_failed` to distinguish the cause.
+For an `UNCERTAIN` result, read `result.detail` (v0.6.4+) for the failure, and inspect `result.method` and `result.call_failed` to distinguish the cause. For evidence checks, also inspect `result.reason`.
 
 ### Check the result
 
@@ -289,14 +252,7 @@ Each example folder includes runnable code, recorded console output, and finding
 | Anthropic | `claude-3-5-haiku-20241022` | `check_with_evidence()` |
 | Ollama / local models | `qwen2.5-coder:7b`, `qwen2.5-coder:3b`, `llama3.2:latest` | `check()`, `acheck()`, `check_with_evidence()` |
 
-These examples cover:
-
-- Groq: evidence-grounded refund-policy QA and hallucination blocking.
-- FastAPI: a `POST /ask` endpoint that gates a Groq answer with `acheck()`.
-- Hugging Face Transformers: audit records from `check_with_evidence()` (`comparator=`, `evidence_ids=`), with one local model writing and judging two scripted cases.
-- Google Gemini: ambiguity detection, evidence grounding, and an integration issue where failed API calls initially looked like an unsure model. These can now be distinguished with `result.call_failed`.
-- Anthropic: evidence-grounded refund-policy QA against Claude.
-- Ollama: local-model checks, async execution, evidence checks, how self-reported confidence behaves on small models, and a default-format versus JSON-schema comparison on a 3B model, where schema-constrained output parsed every time. One wrong answer still passed the confidence gate, which is the case evidence checks are for.
+For more specialized examples, see [evidence audit metadata](https://github.com/Vedantgitbot/booth/tree/main/examples/YashK2803_audit_record) and [JSON-schema output on a local model](https://github.com/Vedantgitbot/booth/tree/main/examples/rk042_ollama_qwen-3b).
 
 ### RAG and comparator studies
 
@@ -315,35 +271,10 @@ To contribute an integration, see the [open call for provider examples](https://
 
 ## 💡 Philosophy
 
-1. Keep the checkpoint small.  
-   A reusable decision layer, not another full LLM framework.
-
-2. Make uncertainty explicit.  
-   Return a structured status instead of silently passing an unacceptable output through.
-
-3. Treat ambiguity, validation, and confidence as separate, ordered checks.  
-   A confident answer that passes a validator can still be ambiguous.
-
-4. Reconsider instead of blindly resampling.  
-   The reason an attempt failed determines what the model is shown on retry.
-
-5. Expose, don't reinterpret.  
-   `result.parsed` exposes the parsed model response rather than deciding what it should mean.
-
-6. Reject invalid data instead of silently coercing it.  
-   An out-of-range confidence value or an unrecognized boolean-like value is a reason to reject the attempt, not guess.
-
-7. Keep evidence retrieval outside BOOTH.  
-   Applications own their RAG, search, database, and tool infrastructure.
-
-8. Do not pretend agreement is truth.  
-   Agreement with a validator, confidence value, or retrieved evidence does not prove a claim.
-
-9. Stay provider-agnostic.  
-   BOOTH works with your model-calling function rather than requiring a specific provider.
-
-10. Keep distinct failures distinguishable.  
-    A blank input, a crashing dependency, and a genuine disagreement are different problems. You should not have to read BOOTH's source to tell them apart.
+1. Keep the checkpoint small and provider-agnostic. Applications own model access, retrieval, and downstream decisions.
+2. Make ambiguity, validation, and confidence separate, ordered checks. Reject invalid data rather than silently coercing it.
+3. Expose `result.parsed` and distinct failures; make uncertainty explicit and reconsider based on the reason an attempt failed.
+4. Do not pretend agreement is truth. Passing a validator, confidence threshold, or evidence comparator does not establish factual correctness.
 
 ---
 
