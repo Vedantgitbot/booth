@@ -1,6 +1,6 @@
 # BOOTH Tutorial
 
-A practical guide to BOOTH's public API and how each function, type, property, and method works. This version documents `v0.6.4`. The rich comparator (dictionary results, `contradiction_threshold`, and the two new reason codes) and `BoothResult.confidence_threshold` are **Unreleased**: they describe the main branch, not the published `v0.6.4` package.
+A practical guide to BOOTH's public API and how each function, type, property, and method works. This version documents `v0.6.4`. The rich comparator (dictionary results, `contradiction_threshold`, and the two new reason codes) `BoothResult.confidence_threshold`, `BoothResult.explain()` and the rejection of text that cannot be encoded as UTF-8 are **Unreleased**: they describe the main branch, not the published `v0.6.4` package.
 
 BOOTH is a lightweight checkpoint layer for LLM outputs. It takes an LLM call, evaluates the returned response for parsing, ambiguity, confidence, and optional application-specific validation, and gives your application a structured `BoothResult`.
 
@@ -417,6 +417,7 @@ When no `parse_fn` is given, BOOTH looks for the JSON object in the model's repl
 - **Very deep nesting is a parse failure.** The guard also counts unclosed `{` and `[` characters outside strings, not only genuinely nested objects: more than 1,024 of them before a valid object (for example about 1,500 stray `{`) is a parse failure ("JSON nesting exceeds the safe parser limit"), while about 500 stray `{` is fine. JSON nested deeper than 1024 levels is rejected (since `v0.5.8`).
 - **A repeated key is a parse failure.** Since `v0.6.2`, a top-level object that repeats a key (two `confidence` values, say) is rejected with the error `JSON object has duplicate keys: 'confidence'`, instead of silently using the last value. Only the top-level object is checked. A repeated key inside a nested value or a string does not trigger it, and `.parsed` is still a plain dict. A later valid object is still preferred to an earlier one, and an earlier valid object can still be used if the last one is rejected.
 - **A non-finite `answer` is a parse failure.** Since `v0.6.2`, an `answer` of `NaN`, `Infinity`, `-Infinity`, or a number too large for a float (`1e400`) is rejected, instead of being turned into the text `"inf"` or `"nan"`. The string `"inf"` is still ordinary text. A non-finite `confidence` has always been rejected.
+- **Text that cannot be encoded as UTF-8 is a parse failure (Unreleased).** A lone surrogate such as `\ud800` in `answer`, `interpretations` or `chosen_interpretation` rejects the object.
 - **The text before the chosen object is kept.** Since `v0.6.0` it is available as `attempt.pre_json_text` (§13).
 - **Stray braces are skipped.** Since `v0.6.4`, a `{` that is not followed by `"` or `}` (after JSON whitespace) cannot start an object, so the parser skips it without a decode attempt. A long run of `{` inside an unterminated string used to cost one failed decode per brace and took seconds; it now costs one.
 - **A stopped scan says so.** Since `v0.6.4`, the parser stops after 256 failed decode attempts in one reply. When that cap is what stops the scan and no valid object was found before it, `attempt.error` reads `JSON scan stopped after 256 failed decode attempts` instead of the generic no-candidate message. A valid object found before the cap is still used, and a valid object that sits after the cap is never reached.
@@ -844,7 +845,7 @@ result.reason == booth.COMPARE_FAILED
 result.checker_failed is True
 ```
 
-`result.detail` contains the exception type and a message truncated to 200 characters. See §7.8.
+`result.detail` contains the exception type and a message truncated to 200 characters. See §7.8. If the message itself cannot be printed, `<unrepresentable value>` is used (Unreleased).
 
 ---
 
@@ -1116,6 +1117,55 @@ answer = result.unwrap_or("Sorry, I don't have a reliable answer for that.")
 if result.checker_failed:
     alert_engineering(result.detail)
 ```
+
+## 9.4 `BoothResult.explain()` (Unreleased)
+
+`explain()` returns a one-line summary of a result for logs and debugging. It reads only what the result already holds: no model or comparator calls, and no change to any decision.
+
+```python
+result = booth.check(call_llm, "What is the capital of France?")
+print(result.explain())
+```
+
+Fields are separated by ` | `, in this order, and appear only when they apply:
+
+| Field | Shown |
+| --- | --- |
+| status, `method` | Always |
+| `reason` | When set (`check_with_evidence()` only) |
+| `confidence`, or `evidence_agreement` | When there is a score, with its threshold if one was applied |
+| `evidence_contradiction` | Dictionary comparator results |
+| `attempts` | When there was more than one attempt, or a counted failure |
+| `detail` | When `result.detail` is set |
+
+The attempt summary counts call failures, parse failures, validation failures and low-confidence attempts separately. A failed call still has `method=parse_failure`, so read the count to tell the two apart. Ambiguous attempts are never counted as low confidence.
+
+`detail` is shown with `repr()`, so the output stays on one line. Anything over 200 characters is cut and marked `...[truncated]`.
+
+### Example output
+
+Accepted, and accepted after a retry:
+
+```text
+ACCEPTED | method=confidence | confidence=0.92 (threshold=0.7)
+REPAIRED | method=confidence | confidence=0.95 (threshold=0.7) | attempts=2 (1 low confidence)
+```
+
+Uncertain, from low confidence and from a failed call:
+
+```text
+UNCERTAIN | method=confidence | confidence=0.4 (threshold=0.7) | attempts=1 (1 low confidence) | detail='confidence 0.4 below threshold 0.7'
+UNCERTAIN | method=parse_failure | attempts=1 (1 call failure) | detail='timeout'
+```
+
+Blocked, by a score and by a contradiction:
+
+```text
+BLOCKED | method=evidence | reason=EVIDENCE_DISAGREES | evidence_agreement=0.62 (threshold=0.7) | detail='score 0.62 below evidence_threshold 0.7'
+BLOCKED | method=evidence | reason=EVIDENCE_CONTRADICTS | evidence_agreement=0.1 (threshold=0.7) | evidence_contradiction=0.9 (threshold=0.7) | detail='contradiction 0.9 reached contradiction_threshold 0.7'
+```
+
+The format is for humans and may change between versions, so do not parse it: use the result's fields or `to_dict()`. `answer` and `raw_text` are not added, but `detail` can contain sensitive text, including parts of an answer or a request. Review it before logging or sharing.
 
 ---
 
@@ -1757,6 +1807,16 @@ These arguments raise a clear, specific error at the call site, before any LLM c
 | `comparator` | `check_with_evidence()` | `TypeError` if not a `str` or `None` (v0.6.4) |
 | `evidence_ids` | `check_with_evidence()` | `TypeError` if a bare `str`, `bytes` or `bytearray` or a non-`str` item; `ValueError` if its length differs from the evidence (v0.6.4) |
 
+## Unreleased
+
+| Change | Kind | Details |
+| --- | --- | --- |
+| Dictionary comparator results and `contradiction_threshold=` | Added | §7.3, §7.5 |
+| `confidence_threshold` on `BoothResult` | Added | §8.3 |
+| `BoothResult.explain()` | Added | §9.4 |
+| Text that cannot be encoded as UTF-8 is a parse failure | Changed | §3.8 |
+| A coroutine returned by `on_attempt` raises `TypeError` | Changed | §6.2 |
+
 ## New in v0.6.4
 
 | Change | Kind | Details |
@@ -1830,6 +1890,12 @@ result.evidence_threshold
 result.evidence_ids
 result.evidence_count
 result.confidence_threshold  # Unreleased
+```
+
+## Readable summary (Unreleased)
+
+```python
+result.explain()            # one line for humans (§9.4)
 ```
 
 ## Strict accessors
