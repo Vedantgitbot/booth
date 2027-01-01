@@ -1,6 +1,6 @@
 # BOOTH Cookbook
 
-Short, complete recipes for putting BOOTH into an application. This version was run with `v0.6.4`.
+Short, complete recipes for putting BOOTH into an application. The recipes were run with `v0.6.4`, except recipes 4 and 5, which need the unreleased code on `main` until `v0.6.5` is out.
 
 [TUTORIAL.md](TUTORIAL.md) explains each function and parameter, and [USECASES.md](USECASES.md) explains where BOOTH fits. This file shows whole flows: what to call, what to do with each outcome, and what to watch for in production.
 
