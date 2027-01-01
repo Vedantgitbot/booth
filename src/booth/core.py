@@ -557,7 +557,7 @@ def _attempt_from_parsed(
     except UnicodeEncodeError:
         return None, "'answer' contains characters that cannot be encoded as UTF-8"
 
-    if isinstance(confidence, bool):  # bool is an int subclass, so check before float()
+    if _is_boolish(confidence):  # float() also converts NumPy booleans to 1.0 or 0.0.
         return None, "'confidence' was a boolean, not a number"
     try:
         confidence = float(confidence)
