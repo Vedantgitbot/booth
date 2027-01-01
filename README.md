@@ -98,7 +98,7 @@ Every example in the repo records a real run. The headline results so far:
 | Comparator choice | An NLI comparator matched the authored expectations in 9/10 cases, a keyword matcher in 4/10. | [Comparator comparison](https://github.com/Vedantgitbot/booth/tree/main/examples/camerontjs-dot_compare_fn) |
 | Room to reason (Qwen 7B, GSM8K) | 97.5% plain, 35.0% under the JSON-only prompt, 92.5% with room to reason. `suffix=REASONING_SUFFIX` gives that room in one argument. | [Latency and accuracy](https://github.com/Vedantgitbot/booth/tree/main/examples/Vedantgitbot_latency_accuracy) |
 
-Recorded test-suite evidence: [qikly](https://github.com/gal-a/qikly) (by @gal-a) 0.7.0 caught 250 of 253 planted faults in `core.py`; see the [test suite](https://github.com/Vedantgitbot/booth/tree/main/tests).
+Recorded test-suite evidence: [qikly](https://github.com/gal-a/qikly) (by @gal-a) 0.7.3 caught 298 of 301 planted faults in `core.py`; see the [test suite](https://github.com/Vedantgitbot/booth/tree/main/tests).
 
 These are small, documented runs, not accuracy guarantees. Each example's `RESULTS.md` has the setup and the full numbers.
 
