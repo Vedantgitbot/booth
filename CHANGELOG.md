@@ -13,6 +13,7 @@ Contributors are credited in the release their work shipped in.
 - `explain()` shows attempt counts and `detail`, which may contain sensitive text. Thanks @faatimamir. (#118, #120)
 - A lone surrogate in `answer`, `interpretations` or `chosen_interpretation` is a parse failure. Thanks @abdelrahmanwesamgad and @raghav8218. (#88, #89, #105, #106)
 - A NumPy boolean in `parse_fn`'s `confidence` field now fails parsing like a Python boolean. Previously `float()` could turn `numpy.bool_(True)` into an accepted score of 1.0.
+- `threshold=` rejects booleans and non-numeric values with `TypeError` before any model call. Previously `threshold=True` silently used `1` and `threshold=False` used `0`.
 - A coroutine returned by `on_attempt` raises `TypeError`. Thanks @SchlangeGoto. (#96, #97)
 - Coroutines returned by `call_fn` are closed. Thanks @SchlangeGoto. (#95)
 - An oversized comparator score gives `INVALID_SCORE` instead of raising. Thanks @gavloz-dev. (#98, #101)
