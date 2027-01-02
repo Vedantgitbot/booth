@@ -811,6 +811,11 @@ def _finalize_uncertain(attempts: List[Attempt], threshold: float) -> BoothResul
 
 
 def _validate_args(threshold: float, max_retries: int) -> None:
+    # bool is rejected: True/False as a threshold is almost certainly a mistake.
+    if isinstance(threshold, bool) or not isinstance(threshold, (int, float)):
+        raise TypeError(
+            f"threshold must be a real number, got {type(threshold).__name__}"
+        )
     if not 0.0 <= threshold <= 1.0:
         raise ValueError(f"threshold must be between 0.0 and 1.0, got {threshold}")
     if not isinstance(max_retries, int):

@@ -177,7 +177,7 @@ booth.check(call_llm, 123)
 result = booth.check(call_llm, "What is 2 + 2?", threshold=0.8)
 ```
 
-The default is `booth.DEFAULT_THRESHOLD`, currently `0.7`. A value outside `[0.0, 1.0]` raises `ValueError`. Confidence exactly equal to the threshold passes (the comparison is `>=`).
+The default is `booth.DEFAULT_THRESHOLD`, currently `0.7`. A `bool` or non-number raises `TypeError`, and a value outside `[0.0, 1.0]` raises `ValueError`. Confidence exactly equal to the threshold passes (the comparison is `>=`).
 
 The confidence value is **reported by the model itself**. BOOTH does not independently calibrate or verify that probability.
 
